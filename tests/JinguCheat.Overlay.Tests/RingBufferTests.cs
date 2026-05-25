@@ -259,8 +259,9 @@ namespace JinguCheat.Overlay.Tests
         [Fact]
         public void Constructor_NullAccessor_Throws()
         {
-            Assert.Throws<ArgumentNullException>(() => new RingBufferWriter(null, 0, Capacity));
-            Assert.Throws<ArgumentNullException>(() => new RingBufferReader(null, 0, Capacity));
+            // 明确 cast 消除 byte* 重载与 MemoryMappedViewAccessor 重载之间的 CS0121 二义性。
+            Assert.Throws<ArgumentNullException>(() => new RingBufferWriter((MemoryMappedViewAccessor)null, 0, Capacity));
+            Assert.Throws<ArgumentNullException>(() => new RingBufferReader((MemoryMappedViewAccessor)null, 0, Capacity));
         }
 
         [Fact]
@@ -279,9 +280,9 @@ namespace JinguCheat.Overlay.Tests
             string segmentName = "JinguCheatTest_RingIntegration_" + Guid.NewGuid().ToString("N");
             using (var seg = new CheatSharedSegment(segmentName, CheatControlConstants.TotalSize))
             {
-                var writer = new RingBufferWriter(seg.Accessor,
+                var writer = TestUtil_NewWriter(seg,
                     CheatControlConstants.ReqRingOffset, CheatControlConstants.ReqRingSize);
-                var reader = new RingBufferReader(seg.Accessor,
+                var reader = TestUtil_NewReader(seg,
                     CheatControlConstants.ReqRingOffset, CheatControlConstants.ReqRingSize);
 
                 byte[] frame = BuildFrame("integration", correlationId: 42);
@@ -290,5 +291,13 @@ namespace JinguCheat.Overlay.Tests
                 Assert.Equal(frame, got);
             }
         }
+
+        // 单测辅助：用 CheatSharedSegment 的 ViewPointer 构造 RingBuffer。
+        // 走指针路径与游戏侧一致,绕开 MemoryMappedViewAccessor 的 Unity China strip 风险。
+        private static unsafe RingBufferWriter TestUtil_NewWriter(CheatSharedSegment seg, long off, uint cap) =>
+            new RingBufferWriter((byte*)seg.ViewPointer.ToPointer(), off, cap);
+
+        private static unsafe RingBufferReader TestUtil_NewReader(CheatSharedSegment seg, long off, uint cap) =>
+            new RingBufferReader((byte*)seg.ViewPointer.ToPointer(), off, cap);
     }
 }

@@ -100,8 +100,11 @@
     'reflection-console': ['Menu', 'Field', 'Combat', 'Minigame'],
   });
 
-  // 当前 SessionState；初始 null = 未知（首次 session-changed 之前，所有
-  // 受裁剪的控件都按 disabled 处理，避免误派发到未就绪后端）。
+  // 当前 SessionState；初始 null = 未知。
+  // 重要设计选择：未知会话时控件**默认放行**，让用户能正常点击。
+  // 后端 IPC 层通过 SESSION_FORBIDDEN 错误码做最后门禁，前端不重复。
+  // 这样即便 SessionDetector 没及时推送 session-changed（如 BepInEx 启动早于
+  // SaveManager 单例），UI 也立即可用，不会出现"所有按钮点不动"的 deadlock。
   let _currentSession = null;
   // 桥可用性；与会话裁剪是 AND 关系。
   let _bridgeAvailable = false;
@@ -155,13 +158,16 @@
   }
 
   // 当前会话下，控件是否被 SessionState 允许（不计桥可用性）。
+  // 设计选择：会话信息缺失（_currentSession==null）时**默认放行**，
+  // 由后端 IPC 层用 SESSION_FORBIDDEN 错误码做最后门禁。
+  // 这避免"前端把控件全部 disabled 等不到事件就锁死"的 deadlock。
   function isSessionAllowed(el) {
     if (isSessionAny(el)) return true;
+    if (_currentSession == null) return true;       // 会话未知 → 放行
     const moduleId = resolveModuleId(el);
-    if (!moduleId) return true;            // 无模块归属（理论不该发生）→ 不裁剪
+    if (!moduleId) return true;
     const allowed = MODULE_AVAILABLE_IN[moduleId];
-    if (!allowed) return true;             // 表外模块兜底放行（防漏配）
-    if (_currentSession == null) return false;  // 未知会话 → 一律 disabled
+    if (!allowed) return true;
     return allowed.indexOf(_currentSession) >= 0;
   }
 
@@ -182,15 +188,18 @@
       toast('Bridge 未初始化，操作已忽略', 'warn');
       return Promise.reject(new Error('no-ipc'));
     }
-    if (!ipc.available) {
-      toast('Bridge 不可用，操作已忽略', 'warn');
-      return Promise.reject(new Error('no-mmf'));
-    }
+    // 不用 ipc.available 做前置拦截：它是 1Hz flags 的缓存，可能已经过期。
+    // 真正发送时 cheatBridge 会主动 TryEnsureOpen；这里放行才能让刚恢复的 Bridge
+    // 立刻可用，不至于被前端旧状态锁死。啧，前端缓存当真理是经典翻车点。
     return ipc.call(mod, op, args).catch(function (err) {
       const code = (err && err.code) ? err.code : 'UNKNOWN';
       const msg = (err && err.message) ? err.message : String(err);
       // 用户可见的 toast：短码 + module.op，详细堆栈进 console
-      toast(specStr + ' 失败 [' + code + ']', 'error');
+      if (code === 'no-mmf') {
+        toast('Bridge 暂不可用，已尝试重连：' + specStr, 'warn');
+      } else {
+        toast(specStr + ' 失败 [' + code + ']', 'error');
+      }
       console.warn('[panel-binder] call failed:', specStr, args, msg);
       throw err;
     });
@@ -398,16 +407,23 @@
   }
 
   // ---- 计算并应用 disabled / .is-ipc-offline / .is-session-forbidden ----
+  // 设计选择：disable 用得保守。
+  //   - 桥不可用：只打 .is-ipc-offline 视觉类（淡灰），但不阻止点击 ——
+  //     用户点击后 ipcCall 内会 toast"Bridge 不可用"，体验更明确。
+  //   - 会话不允许：同上，仅打 .is-session-forbidden 视觉类，不 disable，
+  //     由后端 SESSION_FORBIDDEN 错误码做最后门禁。
+  // 之前用 disabled=true 直接锁死，结果 winhttp 注入晚 / SessionDetector 没及时推送时
+  // 整个 UI 都点不动，体验极差。
   function refreshDisabledMask() {
     const offline = !_bridgeAvailable;
     const list = document.querySelectorAll(SELECTOR_ALL);
     for (let i = 0; i < list.length; i++) {
       const el = list[i];
       const sessionOk = isSessionAllowed(el);
-      const shouldDisable = offline || !sessionOk;
-      // 标准表单控件支持 disabled，直接置；其他元素仅打类样式
+      // 不再无差别 disable：浏览器原生 disabled 仅在确认场景下使用，
+      // 让"未连接 / 不在合适会话"的视觉提示成为软性引导。
       if ('disabled' in el) {
-        try { el.disabled = shouldDisable; } catch (_) {}
+        try { el.disabled = false; } catch (_) {}
       }
       el.classList.toggle('is-ipc-offline', offline);
       el.classList.toggle('is-session-forbidden', !offline && !sessionOk);

@@ -1350,16 +1350,50 @@ input::placeholder, textarea::placeholder { color: var(--color-text-muted); opac
 
 /* ============================================================
  * Panel-Binder 状态可视化（task 13.2 第 4 段）
- *   - .is-ipc-offline       桥不可用：所有受控控件灰显
+ *   - .is-ipc-offline       桥不可用：所有受控控件淡灰，但仍可点击
+ *                           （点击后 panel-binder 走 toast 提示）
  *   - .is-session-forbidden 当前 SessionState 不在模块 AvailableIn：
- *                           不影响 disabled 行为，仅给 .field 视觉提示
- *   - 控件本身的 :disabled 由浏览器渲染（已有 .btn:disabled 样式覆盖）
+ *                           视觉提示，不阻止点击 —— 后端用
+ *                           SESSION_FORBIDDEN 错误码做最后门禁
  * ============================================================ */
 .is-ipc-offline {
-  filter: grayscale(0.4);
-  cursor: not-allowed !important;
+  filter: grayscale(0.3);
+  opacity: 0.85;
 }
 .is-session-forbidden {
-  opacity: 0.55;
-  cursor: not-allowed !important;
+  opacity: 0.7;
+}
+
+/* ============================================================
+ * CefSharp 离屏渲染性能模式
+ *   CEF OffScreen 当前强制走软件合成；大面积 backdrop-filter / blur 会让
+ *   WebHost CPU 直接起飞，再拖慢游戏侧 BGRA 拷贝。保留暗色质感，砍掉重滤镜。
+ * ============================================================ */
+html.is-cef-offscreen .hud,
+html.is-cef-offscreen .window,
+html.is-cef-offscreen .toast,
+html.is-cef-offscreen .batch-progress {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.is-cef-offscreen .window {
+  background: rgba(25, 25, 31, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  will-change: transform;
+}
+
+html.is-cef-offscreen .hud {
+  background: rgba(0, 0, 0, 0.84);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+html.is-cef-offscreen .tab-pane.active,
+html.is-cef-offscreen .tab-pane.active > .card {
+  animation: none !important;
+  filter: none !important;
+}
+
+html.is-cef-offscreen .btn-ripple {
+  display: none;
 }

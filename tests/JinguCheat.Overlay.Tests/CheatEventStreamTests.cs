@@ -330,11 +330,11 @@ namespace JinguCheat.Overlay.Tests
 
                 stream.SetEmergencyFlag(true);
                 Assert.True(segment.EmergencyFlag);
-                Assert.Equal(1u, segment.Accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
+                Assert.Equal(1u, segment.TestReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
 
                 stream.SetEmergencyFlag(false);
                 Assert.False(segment.EmergencyFlag);
-                Assert.Equal(0u, segment.Accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
+                Assert.Equal(0u, segment.TestReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
             }
         }
 

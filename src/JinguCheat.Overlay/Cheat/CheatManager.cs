@@ -188,36 +188,42 @@ namespace JinguCheat.Overlay.Cheat
 
                 var hotkeys = new HotkeyProfile();
 
-                // 5) IPC 三段 reader / writer
-                var reqReader = new RingBufferReader(
-                    _segment.Accessor,
-                    CheatControlConstants.ReqRingOffset,
-                    CheatControlConstants.ReqRingSize);
-                var respWriter = new RingBufferWriter(
-                    _segment.Accessor,
-                    CheatControlConstants.RespRingOffset,
-                    CheatControlConstants.RespRingSize);
-                var eventWriter = new RingBufferWriter(
-                    _segment.Accessor,
-                    CheatControlConstants.EventRingOffset,
-                    CheatControlConstants.EventRingSize);
+                // 5) IPC 三段 reader / writer。直接用 ViewPointer (Win32SharedMemory 路径)
+                //    构造 RingBuffer，避开 Unity China strip 掉的 SafeMemoryMappedFileHandle。
+                CheatEventStream events;
+                unsafe
+                {
+                    byte* basePtr = (byte*)_segment.ViewPointer.ToPointer();
+                    var reqReader = new RingBufferReader(
+                        basePtr,
+                        CheatControlConstants.ReqRingOffset,
+                        CheatControlConstants.ReqRingSize);
+                    var respWriter = new RingBufferWriter(
+                        basePtr,
+                        CheatControlConstants.RespRingOffset,
+                        CheatControlConstants.RespRingSize);
+                    var eventWriter = new RingBufferWriter(
+                        basePtr,
+                        CheatControlConstants.EventRingOffset,
+                        CheatControlConstants.EventRingSize);
 
-                var ipc = new CheatIpcServer(reqReader, respWriter, log: null);
-                var events = new CheatEventStream(eventWriter, log: null, segment: _segment);
-                var batch = new BatchOperationRunner();
-                // 任务 7.1: 给 runner 装上事件流 + 共享段联动通道,
-                // 这样 batch-progress / BatchInProgress / BatchPercent / BatchCancelRequested 全部生效。
-                batch.Configure(events, _segment, log: null);
+                    var ipc = new CheatIpcServer(reqReader, respWriter, log: null);
+                    events = new CheatEventStream(eventWriter, log: null, segment: _segment);
+                    var batch = new BatchOperationRunner();
+                    // 任务 7.1: 给 runner 装上事件流 + 共享段联动通道,
+                    // 这样 batch-progress / BatchInProgress / BatchPercent / BatchCancelRequested 全部生效。
+                    batch.Configure(events, _segment, log: null);
 
-                // 6) GameBridge 拥塞反馈接到事件流(队列长度 > BusyThreshold 时弹 toast,R24.8)
-                bridge.SetBusyToastSink(text => events.PushToast(text, ToastLevel.Warning));
+                    // 6) GameBridge 拥塞反馈接到事件流(队列长度 > BusyThreshold 时弹 toast,R24.8)
+                    bridge.SetBusyToastSink(text => events.PushToast(text, ToastLevel.Warning));
 
-                // 7) UI 代理 + SessionDetector
-                var ui = new UIManagerProxy(bridge, log: null);
-                _detector = new SessionDetector(bridge, save, ui);
+                    // 7) UI 代理 + SessionDetector
+                    var ui = new UIManagerProxy(bridge, log: null);
+                    _detector = new SessionDetector(bridge, save, ui);
 
-                // 8) Context(模块在 OnRegister 时才会拿到此引用)
-                _ctx = new CheatContext(bridge, save, catalog, config, hotkeys, ipc, events, batch, cheatLog);
+                    // 8) Context(模块在 OnRegister 时才会拿到此引用)
+                    _ctx = new CheatContext(bridge, save, catalog, config, hotkeys, ipc, events, batch, cheatLog);
+                }
 
                 // 8.1) 装配紧急关闭(R24.7 / design.md §14)。
                 //      modulesProvider 用 lambda 捕获最新的 _modules 列表,这样 7.2 之后注册的模块

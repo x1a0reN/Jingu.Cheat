@@ -97,6 +97,12 @@ namespace JinguCheat.Overlay.Input
         private IntPtr _gameWnd;
         private volatile bool _stopRequested;
 
+        // 诊断计数
+        private long _hookCallbacks;       // 累计 HookProc 被调次数
+        private long _eventsForwarded;     // 累计实际推到 MMF 的事件数（active 时）
+        private long _eventsSwallowed;     // 累计吞掉的点击/滚轮事件数
+        private long _lastHeartbeatTick;   // 上次心跳日志
+
         // Web 端固定渲染分辨率，需要把客户区坐标换算到这个空间，
         // 因为 native DX11 hook 用 fullscreen quad 线性采样把 1920x1080 帧拉伸到 swapchain。
         public const int WebWidth = 1920;
@@ -171,6 +177,19 @@ namespace JinguCheat.Overlay.Input
 
         private unsafe IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            System.Threading.Interlocked.Increment(ref _hookCallbacks);
+
+            // 每秒一次心跳日志（基于 callback 计数节流）
+            long count = System.Threading.Interlocked.Read(ref _hookCallbacks);
+            if (count - _lastHeartbeatTick >= 200)
+            {
+                _lastHeartbeatTick = count;
+                long fwd = System.Threading.Interlocked.Read(ref _eventsForwarded);
+                long swl = System.Threading.Interlocked.Read(ref _eventsSwallowed);
+                Log.Info("MouseHook heartbeat: callbacks=" + count + " forwarded=" + fwd +
+                         " swallowed=" + swl + " active=" + (IsActive() ? 1 : 0));
+            }
+
             if (nCode < 0 || lParam == IntPtr.Zero)
                 return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
 
@@ -224,18 +243,20 @@ namespace JinguCheat.Overlay.Input
             {
                 case WM_MOUSEMOVE:
                     _writer.PushMove(cx, cy);
+                    System.Threading.Interlocked.Increment(ref _eventsForwarded);
                     return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
 
-                case WM_LBUTTONDOWN: _writer.PushButton(cx, cy, 0, true);  return new IntPtr(1);
-                case WM_LBUTTONUP:   _writer.PushButton(cx, cy, 0, false); return new IntPtr(1);
-                case WM_RBUTTONDOWN: _writer.PushButton(cx, cy, 1, true);  return new IntPtr(1);
-                case WM_RBUTTONUP:   _writer.PushButton(cx, cy, 1, false); return new IntPtr(1);
-                case WM_MBUTTONDOWN: _writer.PushButton(cx, cy, 2, true);  return new IntPtr(1);
-                case WM_MBUTTONUP:   _writer.PushButton(cx, cy, 2, false); return new IntPtr(1);
+                case WM_LBUTTONDOWN: _writer.PushButton(cx, cy, 0, true);  System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
+                case WM_LBUTTONUP:   _writer.PushButton(cx, cy, 0, false); System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
+                case WM_RBUTTONDOWN: _writer.PushButton(cx, cy, 1, true);  System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
+                case WM_RBUTTONUP:   _writer.PushButton(cx, cy, 1, false); System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
+                case WM_MBUTTONDOWN: _writer.PushButton(cx, cy, 2, true);  System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
+                case WM_MBUTTONUP:   _writer.PushButton(cx, cy, 2, false); System.Threading.Interlocked.Increment(ref _eventsSwallowed); return new IntPtr(1);
                 case WM_MOUSEWHEEL:
                 {
                     short wheel = unchecked((short)((mouseData >> 16) & 0xFFFF));
                     _writer.PushWheel(cx, cy, wheel);
+                    System.Threading.Interlocked.Increment(ref _eventsSwallowed);
                     return new IntPtr(1);
                 }
                 default:

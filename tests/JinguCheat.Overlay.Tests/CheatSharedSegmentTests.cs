@@ -107,9 +107,9 @@ namespace JinguCheat.Overlay.Tests
         private static void AssertRingHeaderInitialized(
             CheatSharedSegment seg, uint ringOffset, uint expectedCapacity)
         {
-            ulong writeSeq = seg.Accessor.ReadUInt64(ringOffset + CheatControlConstants.RingOffset_WriteSeq);
-            ulong readSeq = seg.Accessor.ReadUInt64(ringOffset + CheatControlConstants.RingOffset_ReadSeq);
-            uint capacity = seg.Accessor.ReadUInt32(ringOffset + CheatControlConstants.RingOffset_Capacity);
+            ulong writeSeq = seg.TestReadUInt64(ringOffset + CheatControlConstants.RingOffset_WriteSeq);
+            ulong readSeq = seg.TestReadUInt64(ringOffset + CheatControlConstants.RingOffset_ReadSeq);
+            uint capacity = seg.TestReadUInt32(ringOffset + CheatControlConstants.RingOffset_Capacity);
 
             Assert.Equal(0UL, writeSeq);
             Assert.Equal(0UL, readSeq);
@@ -126,14 +126,14 @@ namespace JinguCheat.Overlay.Tests
                 Assert.True(first.OwnsCreation);
 
                 // 在 first 上模拟"业务运行中"：把 batchPercent 置为 42
-                first.Accessor.Write(CheatControlConstants.Offset_BatchPercent, 42u);
+                first.TestWriteUInt32(CheatControlConstants.Offset_BatchPercent, 42u);
 
                 using (var second = new CheatSharedSegment(name, CheatControlConstants.TotalSize))
                 {
                     // 第二个实例不应触发 init，并且能读到 first 写入的值
                     Assert.False(second.OwnsCreation);
                     Assert.Equal(CheatControlConstants.Magic, second.ReadMagic());
-                    Assert.Equal(42u, second.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchPercent));
+                    Assert.Equal(42u, second.TestReadUInt32(CheatControlConstants.Offset_BatchPercent));
                 }
             }
         }
@@ -177,10 +177,10 @@ namespace JinguCheat.Overlay.Tests
             string name = UniqueName();
             using (var seg = new CheatSharedSegment(name, CheatControlConstants.TotalSize))
             {
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchInProgress));
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchPercent));
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchCancelRequested));
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchInProgress));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchPercent));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchCancelRequested));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
             }
         }
 
@@ -197,11 +197,11 @@ namespace JinguCheat.Overlay.Tests
                 seg.EmergencyFlag = true;
                 Assert.True(seg.EmergencyFlag);
                 // 直接读偏移量验证布局，确保 native 端按 §9.2 的 emergencyDisable=1 也能识别
-                Assert.Equal(1u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
+                Assert.Equal(1u, seg.TestReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
 
                 seg.EmergencyFlag = false;
                 Assert.False(seg.EmergencyFlag);
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_EmergencyDisable));
             }
         }
 
@@ -215,11 +215,11 @@ namespace JinguCheat.Overlay.Tests
 
                 seg.BatchInProgress = true;
                 Assert.True(seg.BatchInProgress);
-                Assert.Equal(1u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchInProgress));
+                Assert.Equal(1u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchInProgress));
 
                 seg.BatchInProgress = false;
                 Assert.False(seg.BatchInProgress);
-                Assert.Equal(0u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchInProgress));
+                Assert.Equal(0u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchInProgress));
             }
         }
 
@@ -233,7 +233,7 @@ namespace JinguCheat.Overlay.Tests
 
                 seg.BatchCancelRequested = true;
                 Assert.True(seg.BatchCancelRequested);
-                Assert.Equal(1u, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchCancelRequested));
+                Assert.Equal(1u, seg.TestReadUInt32(CheatControlConstants.Offset_BatchCancelRequested));
 
                 seg.BatchCancelRequested = false;
                 Assert.False(seg.BatchCancelRequested);
@@ -252,7 +252,7 @@ namespace JinguCheat.Overlay.Tests
             {
                 seg.BatchPercent = input;
                 Assert.Equal((int)expected, seg.BatchPercent);
-                Assert.Equal(expected, seg.Accessor.ReadUInt32(CheatControlConstants.Offset_BatchPercent));
+                Assert.Equal(expected, seg.TestReadUInt32(CheatControlConstants.Offset_BatchPercent));
             }
         }
 

@@ -71,7 +71,7 @@
   }
 
   // ---------- 内部常量 ----------
-  const POLL_INTERVAL_MS = 16;       // 60Hz 主轮询（response + event ring）
+  const POLL_INTERVAL_MS = 16;       // 60Hz 主轮询（response + event ring），与 CefSharp WindowlessFrameRate 对齐
   const FLAGS_INTERVAL_MS = 1000;    // 1Hz 共享标志位轮询
   const DEFAULT_TIMEOUT_MS = 5000;   // call() 默认 5s 超时
   const MAX_FRAMES_PER_PUMP = 64;    // 每 tick 单 ring 最多 drain 多少帧
@@ -83,6 +83,8 @@
   /**
    * 把 cheatBridge.sendRequest 同步返回的字符串映射为 CheatError。
    * "OK"            → null（成功）
+   * "no-mmf:..."   → CheatError(code='no-mmf', detail=<原始返回值>)
+   * "ring-full..." → CheatError(code='ring-full', detail=<原始返回值>)
    * 其他            → CheatError(code='send-failed', detail=<原始返回值>)
    *
    * 之所以统一用 send-failed 大类：UI 在 catch 阶段先 switch err.code
@@ -91,6 +93,14 @@
    */
   function mapSendError(reply) {
     if (!reply || reply === 'OK') return null;
+    if (typeof reply === 'string') {
+      if (reply.indexOf('no-mmf') === 0) {
+        return new CheatError(ErrorCodes.NO_MMF, 'Cheat IPC shared segment is not available', reply);
+      }
+      if (reply.indexOf('ring-full') === 0) {
+        return new CheatError(ErrorCodes.RING_FULL, 'Cheat IPC request ring is full', reply);
+      }
+    }
     return new CheatError(ErrorCodes.SEND_FAILED, 'sendRequest failed: ' + reply, reply);
   }
 
@@ -203,8 +213,10 @@
         ? args._timeout
         : DEFAULT_TIMEOUT_MS;
 
-      // bridge 不可用时直接 reject。降级路径：纯浏览器打开 HTML、或 bridge 还没 bind。
-      if (!this._available || !this._bridge) {
+      // 只拦截 CefSharp 对象本身缺失的情况。MMF 可用性不能在前端用旧 flags
+      // 一票否决；sendRequest 内部会主动 TryEnsureOpen，避免"刚恢复但 UI 仍提示
+      // Bridge 不可用"的尴尬死锁。
+      if (!this._bridge) {
         return Promise.reject(new CheatError(
           ErrorCodes.NO_MMF,
           'cheatBridge not available',
@@ -250,6 +262,9 @@
           .then(reply => {
             const sendErr = mapSendError(reply);
             if (sendErr) {
+              if (sendErr.code === ErrorCodes.NO_MMF) {
+                this._markBridgeUnavailable(sendErr.detail || sendErr.message || 'no-mmf');
+              }
               // 写 ring 失败：立刻清理 pending，避免空跑超时。
               const p = this._pendingCalls.get(correlationId);
               if (p) {
@@ -257,10 +272,13 @@
                 this._pendingCalls.delete(correlationId);
               }
               reject(sendErr);
+            } else {
+              this._markBridgeAvailable();
             }
             // sendReply === "OK"：等响应，后面在 _drainResponses 里 resolve。
           })
           .catch(err => {
+            this._markBridgeUnavailable('send-failed:exception');
             // CefSharp 通信异常（极少见）：清理 pending。
             const p = this._pendingCalls.get(correlationId);
             if (p) {
@@ -318,13 +336,72 @@
     async requestBatchCancel() {
       if (!this._bridge) return false;
       const reply = await this._bridge.requestBatchCancel();
-      return reply === 'OK';
+      if (reply === 'OK') {
+        this._markBridgeAvailable();
+        return true;
+      }
+      this._markBridgeUnavailable(reply || 'no-mmf');
+      return false;
     }
 
     /** 当前共享标志位是否标记 bridge available。供 UI 直接读。 */
     get available() { return this._available; }
 
     // ===== 私有 =====
+
+    /** sendRequest 成功说明 MMF 已经连上，立即修正前端状态，不等下一秒 flags。 */
+    _markBridgeAvailable() {
+      if (this._available) return;
+
+      const prev = this._lastFlags;
+      const flags = Object.assign(
+        {
+          available: true,
+          emergency: false,
+          batchInProgress: false,
+          batchPercent: 0,
+          lastError: ''
+        },
+        prev || {},
+        { available: true, lastError: '' }
+      );
+
+      this._available = true;
+      this._lastFlags = flags;
+      this._dispatch(FLAGS_TOPIC, flags);
+      this._dispatch(BRIDGE_STATE_TOPIC, {
+        from: prev ? !!prev.available : false,
+        to: true,
+        lastError: ''
+      });
+    }
+
+    /** 发送路径发现 MMF 丢失时立即同步状态，避免 UI 继续显示已连接。 */
+    _markBridgeUnavailable(lastError) {
+      if (!this._available && this._lastFlags && this._lastFlags.available === false) return;
+
+      const prev = this._lastFlags;
+      const flags = Object.assign(
+        {
+          available: false,
+          emergency: false,
+          batchInProgress: false,
+          batchPercent: 0,
+          lastError: lastError || ''
+        },
+        prev || {},
+        { available: false, lastError: lastError || '' }
+      );
+
+      this._available = false;
+      this._lastFlags = flags;
+      this._dispatch(FLAGS_TOPIC, flags);
+      this._dispatch(BRIDGE_STATE_TOPIC, {
+        from: prev ? !!prev.available : true,
+        to: false,
+        lastError: lastError || ''
+      });
+    }
 
     /**
      * 分配 correlationId。0 留给事件帧（design.md §9.3），用户调用从 1 开始。
@@ -355,7 +432,9 @@
 
       if (typeof window.cheatBridge !== 'undefined' && window.cheatBridge !== null) {
         this._bridge = window.cheatBridge;
-        this._available = true;
+        // 这里仅代表 CefSharp 对象已绑定，不代表游戏侧 CheatControl MMF 已创建。
+        // 真正可用性由 getSharedFlags 或 sendRequest 成功来确认。
+        this._available = false;
       } else {
         this._bridge = null;
         this._available = false;

@@ -114,6 +114,9 @@ namespace JinguCheat.WebHost
                     return 4;
                 }
 
+                // CefSharp 离屏渲染帧率上限。BrowserSettings.WindowlessFrameRate 是 CEF 离屏的硬阈值,
+                // 1..60 范围,实际受 vsync 与 GPU 影响。我们之前试过 setter 设 120,被 CEF 拒绝写回 0
+                // 导致渲染停摆,所以保持 60 不再尝试调高。
                 var browserSettings = new BrowserSettings { WindowlessFrameRate = 60 };
                 var url = "file:///" + htmlPath.Replace('\\', '/');
                 using var browser = new ChromiumWebBrowser(url, browserSettings)
@@ -178,6 +181,12 @@ namespace JinguCheat.WebHost
                     else
                         Log("WARN: browser load timed out after 15s, continuing anyway.");
                 }
+
+                // 离屏渲染帧率维持 BrowserSettings.WindowlessFrameRate=60 的默认值。
+                // 我们曾试图通过 IBrowserHost.WindowlessFrameRate setter 调整,但 CEF 内核
+                // 把 60 也拒收并写回 0,导致离屏渲染完全停止 → UI 卡死。
+                // 因此本期不再做运行时 setter,完全靠 BrowserSettings 的初值。
+                Log("WindowlessFrameRate kept at BrowserSettings default (60fps).");
 
                 // 主线程在这里休眠：CefSharp 的渲染走自己的线程池，OnPaint 会持续触发
                 while (true)

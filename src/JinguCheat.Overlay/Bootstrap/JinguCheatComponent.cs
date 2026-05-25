@@ -418,6 +418,10 @@ namespace JinguCheat.Overlay.Bootstrap
                     long nowMs = (long)(Time.realtimeSinceStartup * 1000.0);
                     _cheatManager.Tick(nowMs);
                 }
+
+                // Unity 鼠标 polling 兜底：把鼠标位置/按键状态喂给 InputMmf，
+                // 解决 LowLevelMouseHook 在 Raw Input / 独占全屏下不工作的问题。
+                PollUnityMouse();
             }
             catch (Exception ex)
             {
@@ -425,9 +429,216 @@ namespace JinguCheat.Overlay.Bootstrap
             }
         }
 
+        private bool _keyboardPollingLogged;
+
+        /// <summary>
+        /// 把 IMGUI 的键盘事件喂到 KeyboardMmf。复用 GameKeyboardHook 的 MMF 队列，
+        /// 让 KeyboardMmfReader 在 WebHost 进程内统一消费。
+        /// 仅在 overlay 可见时活动。
+        /// </summary>
+        private void PollUnityKeyboard(Event ev)
+        {
+            if (_overlayManager == null || !_overlayManager.IsVisible) return;
+            var kbWriter = _overlayManager.GetKeyboardMmfWriter();
+            if (kbWriter == null) return;
+            if (ev == null) return;
+
+            try
+            {
+                bool isDown = ev.type == EventType.KeyDown;
+                bool isUp   = ev.type == EventType.KeyUp;
+
+                // 1) 文本字符（IMGUI 已经做完 IME / shift 大小写处理，character 直接可用）
+                if (isDown && ev.character != '\0' && ev.character != '\n' && ev.character != '\r' && ev.character != '\t')
+                {
+                    kbWriter.PushChar(ev.character, MapModifiers(ev.modifiers));
+                }
+
+                // 2) keyCode 映射到 Windows VK，再喂 PushKey
+                if ((isDown || isUp) && ev.keyCode != KeyCode.None)
+                {
+                    uint vk = MapKeyCodeToVk(ev.keyCode);
+                    if (vk != 0)
+                    {
+                        kbWriter.PushKey(isDown, vk, MapModifiers(ev.modifiers));
+                    }
+                }
+
+                if (!_keyboardPollingLogged)
+                {
+                    _keyboardPollingLogged = true;
+                    Log.Info("Unity keyboard polling activated (IMGUI fallback ready).");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_keyboardPollingLogged)
+                {
+                    _keyboardPollingLogged = true;
+                    Log.Exception("PollUnityKeyboard first failure", ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 把 Unity EventModifiers 转成 KeyboardMmf 协议里的 bit mask
+        /// （bit0=Shift, bit1=Ctrl, bit2=Alt）。
+        /// </summary>
+        private static uint MapModifiers(EventModifiers mods)
+        {
+            uint m = 0;
+            if ((mods & EventModifiers.Shift)   != 0) m |= 1;
+            if ((mods & EventModifiers.Control) != 0) m |= 2;
+            if ((mods & EventModifiers.Alt)     != 0) m |= 4;
+            return m;
+        }
+
+        /// <summary>
+        /// Unity KeyCode → Windows VK 映射。覆盖常见键，未覆盖返回 0（调用方跳过）。
+        /// </summary>
+        private static uint MapKeyCodeToVk(KeyCode kc)
+        {
+            // 字母 A..Z
+            if (kc >= KeyCode.A && kc <= KeyCode.Z) return (uint)('A' + (kc - KeyCode.A));
+            // 数字 0..9
+            if (kc >= KeyCode.Alpha0 && kc <= KeyCode.Alpha9) return (uint)('0' + (kc - KeyCode.Alpha0));
+            // 小键盘 0..9
+            if (kc >= KeyCode.Keypad0 && kc <= KeyCode.Keypad9) return (uint)(0x60 + (kc - KeyCode.Keypad0));
+            // F1..F12
+            if (kc >= KeyCode.F1 && kc <= KeyCode.F12) return (uint)(0x70 + (kc - KeyCode.F1));
+
+            switch (kc)
+            {
+                case KeyCode.Backspace:    return 0x08;
+                case KeyCode.Tab:          return 0x09;
+                case KeyCode.Return:       return 0x0D;
+                case KeyCode.Escape:       return 0x1B;
+                case KeyCode.Space:        return 0x20;
+                case KeyCode.PageUp:       return 0x21;
+                case KeyCode.PageDown:     return 0x22;
+                case KeyCode.End:          return 0x23;
+                case KeyCode.Home:         return 0x24;
+                case KeyCode.LeftArrow:    return 0x25;
+                case KeyCode.UpArrow:      return 0x26;
+                case KeyCode.RightArrow:   return 0x27;
+                case KeyCode.DownArrow:    return 0x28;
+                case KeyCode.Insert:       return 0x2D;
+                case KeyCode.Delete:       return 0x2E;
+                case KeyCode.LeftShift:    return 0xA0;
+                case KeyCode.RightShift:   return 0xA1;
+                case KeyCode.LeftControl:  return 0xA2;
+                case KeyCode.RightControl: return 0xA3;
+                case KeyCode.LeftAlt:      return 0xA4;
+                case KeyCode.RightAlt:     return 0xA5;
+                case KeyCode.Semicolon:    return 0xBA;
+                case KeyCode.Equals:       return 0xBB;
+                case KeyCode.Comma:        return 0xBC;
+                case KeyCode.Minus:        return 0xBD;
+                case KeyCode.Period:       return 0xBE;
+                case KeyCode.Slash:        return 0xBF;
+                case KeyCode.BackQuote:    return 0xC0;
+                case KeyCode.LeftBracket:  return 0xDB;
+                case KeyCode.Backslash:    return 0xDC;
+                case KeyCode.RightBracket: return 0xDD;
+                case KeyCode.Quote:        return 0xDE;
+                default: return 0;
+            }
+        }
+        /// 与 GameInputHook（LowLevelMouseHook）共存：两条路径都向同一 MMF 写事件，
+        /// MMF reader 是按时序消费的，重复事件不会破坏 CefSharp 的状态机
+        /// （MouseMove 是幂等的，MouseDown/Up 在 _lastMouseLeft 边沿检测下不会重复）。
+        ///
+        /// 仅在 overlay 可见时活动，节省 CPU。
+        /// </summary>
+        private void PollUnityMouse()
+        {
+            if (_overlayManager == null || !_overlayManager.IsVisible) return;
+            var inputWriter = _overlayManager.GetInputMmfWriter();
+            if (inputWriter == null) return;
+
+            try
+            {
+                if (_mouseProbe == null) _mouseProbe = new InputSystemMouseProbe();
+
+                // 用 InputSystem 反射读鼠标状态;游戏切到 Input System 包后,
+                // UnityEngine.Input.mousePosition 直接 throw InvalidOperationException。
+                Vector2 pos = _mouseProbe.ReadPosition();
+                if (float.IsNaN(pos.x) || float.IsNaN(pos.y))
+                {
+                    if (!_mousePollingLogged)
+                    {
+                        _mousePollingLogged = true;
+                        Log.Warning("Unity mouse polling unavailable: InputSystem.Mouse 反射失败。");
+                    }
+                    return;
+                }
+
+                int screenW = UnityEngine.Screen.width;
+                int screenH = UnityEngine.Screen.height;
+                if (screenW <= 0 || screenH <= 0) return;
+
+                // InputSystem.Mouse.position 返回的坐标系:原点在屏幕左下,y 轴向上(与 UnityEngine.Input 一致),
+                // 缩放到 1920×1080 web 空间;web 端 y 轴向下,所以 y 翻转。
+                int wx = (int)(pos.x * GameInputHook.WebWidth / screenW);
+                int wy = (int)((screenH - pos.y) * GameInputHook.WebHeight / screenH);
+
+                if (wx < 0) wx = 0; if (wx >= GameInputHook.WebWidth)  wx = GameInputHook.WebWidth - 1;
+                if (wy < 0) wy = 0; if (wy >= GameInputHook.WebHeight) wy = GameInputHook.WebHeight - 1;
+
+                // 1) 鼠标移动:差分检测
+                if (float.IsNaN(_lastMouseX) || Mathf.Abs(_lastMouseX - wx) > 0.5f || Mathf.Abs(_lastMouseY - wy) > 0.5f)
+                {
+                    inputWriter.PushMove(wx, wy);
+                    _lastMouseX = wx;
+                    _lastMouseY = wy;
+                }
+
+                // 2) 三个按键边沿检测
+                bool left   = _mouseProbe.IsLeftPressed();
+                bool right  = _mouseProbe.IsRightPressed();
+                bool middle = _mouseProbe.IsMiddlePressed();
+
+                if (left   != _lastMouseLeft)   { inputWriter.PushButton(wx, wy, 0, left);   _lastMouseLeft = left; }
+                if (right  != _lastMouseRight)  { inputWriter.PushButton(wx, wy, 1, right);  _lastMouseRight = right; }
+                if (middle != _lastMouseMiddle) { inputWriter.PushButton(wx, wy, 2, middle); _lastMouseMiddle = middle; }
+
+                // 3) 滚轮:InputSystem.Mouse.scroll 是当前累计 delta（每帧返回累计值,我们仅在非零变化时推送）
+                float wheel = _mouseProbe.ReadScrollY();
+                if (Mathf.Abs(wheel) > 0.01f)
+                {
+                    int wheelInt = (int)Mathf.Round(wheel);
+                    if (wheelInt != 0) inputWriter.PushWheel(wx, wy, wheelInt);
+                }
+
+                if (!_mousePollingLogged)
+                {
+                    _mousePollingLogged = true;
+                    Log.Info("Unity mouse polling started via InputSystem (screen=" + screenW + "x" + screenH +
+                             " webMouse=" + wx + "," + wy + ").");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_mousePollingLogged)
+                {
+                    _mousePollingLogged = true;
+                    Log.Exception("PollUnityMouse first failure", ex);
+                }
+            }
+        }
+
         private int _onGuiCallCount;
         private int _keyEventCount;
         private int _lastLoggedFrame;
+
+        // Unity 鼠标 polling 状态：上一帧的位置 + 三个按键状态。
+        // 当 LowLevelMouseHook 在某些游戏环境下不工作时（如 Raw Input / 独占全屏），
+        // 由 Update() 的 polling 兜底向 InputMmf 注入鼠标事件。
+        private float _lastMouseX = float.NaN;
+        private float _lastMouseY = float.NaN;
+        private bool _lastMouseLeft, _lastMouseRight, _lastMouseMiddle;
+        private bool _mousePollingLogged;
+        private InputSystemMouseProbe _mouseProbe;
 
         /// <summary>
         /// IMGUI 回调，每帧可被多次调用（Layout / Repaint / 各种事件）。
@@ -445,9 +656,52 @@ namespace JinguCheat.Overlay.Bootstrap
                 if (ev != null && ev.isKey)
                 {
                     _keyEventCount++;
-                    // 每出现新键盘事件就记一条，便于诊断 keyCode 实际值
-                    Log.Info("OnGUI key event: type=" + ev.type + " keyCode=" + ev.keyCode +
-                             " modifiers=" + ev.modifiers);
+                    // 仅前 20 个键盘事件留诊断日志,之后静默以避免高频输入时刷屏。
+                    if (_keyEventCount <= 20)
+                    {
+                        Log.Info("OnGUI key event: type=" + ev.type + " keyCode=" + ev.keyCode +
+                                 " modifiers=" + ev.modifiers);
+                    }
+
+                    // 把 IMGUI 键盘事件喂到 KeyboardMmf，让 web 浏览器收到。
+                    PollUnityKeyboard(ev);
+                }
+                else if (ev != null && (ev.type == EventType.KeyDown || ev.type == EventType.KeyUp))
+                {
+                    PollUnityKeyboard(ev);
+                }
+                else if (ev != null && ev.type == EventType.MouseDown && _overlayManager != null && _overlayManager.IsVisible)
+                {
+                    // OnGUI 也能拿到鼠标点击事件（IMGUI），但这条路径只能拿到一次性事件，
+                    // 不能拿到位置变化；主要鼠标位置由 Update 的 PollUnityMouse 处理。
+                    // 这里专门补一下"点击"以确保点击事件 100% 能被捕获。
+                    var inputWriter = _overlayManager.GetInputMmfWriter();
+                    if (inputWriter != null)
+                    {
+                        int screenW = UnityEngine.Screen.width;
+                        int screenH = UnityEngine.Screen.height;
+                        if (screenW > 0 && screenH > 0)
+                        {
+                            int wx = (int)(ev.mousePosition.x * GameInputHook.WebWidth / screenW);
+                            int wy = (int)(ev.mousePosition.y * GameInputHook.WebHeight / screenH);
+                            inputWriter.PushButton(wx, wy, ev.button, true);
+                        }
+                    }
+                }
+                else if (ev != null && ev.type == EventType.MouseUp && _overlayManager != null && _overlayManager.IsVisible)
+                {
+                    var inputWriter = _overlayManager.GetInputMmfWriter();
+                    if (inputWriter != null)
+                    {
+                        int screenW = UnityEngine.Screen.width;
+                        int screenH = UnityEngine.Screen.height;
+                        if (screenW > 0 && screenH > 0)
+                        {
+                            int wx = (int)(ev.mousePosition.x * GameInputHook.WebWidth / screenW);
+                            int wy = (int)(ev.mousePosition.y * GameInputHook.WebHeight / screenH);
+                            inputWriter.PushButton(wx, wy, ev.button, false);
+                        }
+                    }
                 }
 
                 _hotkeySystem.FeedEvent(ev);

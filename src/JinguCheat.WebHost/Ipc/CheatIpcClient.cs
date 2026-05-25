@@ -72,6 +72,16 @@ namespace JinguCheat.WebHost.Ipc
             }
         }
 
+        /// <summary>
+        /// 尝试打开共享段（带 1s 节流的延迟重试）。返回值与 <see cref="IsAvailable"/> 同义,
+        /// 但本方法会主动驱动重试 —— GetSharedFlags 等只读路径需要它,否则
+        /// 段开好之前永远停在 IsAvailable=false。
+        /// </summary>
+        public bool TryEnsureOpen()
+        {
+            lock (_sync) return EnsureOpenLocked();
+        }
+
         /// <summary>最近一次 OpenExisting / 校验失败的原因（供 JS 端诊断显示）。</summary>
         public string LastError
         {
@@ -126,7 +136,7 @@ namespace JinguCheat.WebHost.Ipc
         {
             lock (_sync)
             {
-                if (_accessor == null) return false;
+                if (!EnsureOpenLocked()) return false;
                 Thread.MemoryBarrier();
                 _accessor.Write(CheatControlConstants.Offset_BatchCancelRequested, 1u);
                 return true;

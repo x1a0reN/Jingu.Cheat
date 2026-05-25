@@ -11,6 +11,11 @@
 (function () {
   'use strict';
 
+  const isCefOffscreen = typeof window.CefSharp !== 'undefined';
+  if (isCefOffscreen) {
+    document.documentElement.classList.add('is-cef-offscreen');
+  }
+
   // ---------- DOM ----------
   const app = document.getElementById('app');
   const win = document.getElementById('window');
@@ -136,7 +141,7 @@
     const dy = e.clientY - drag.startY;
     let nx = drag.origX + dx;
     let ny = drag.origY + dy;
-    const minX = 32 - win.offsetWidth;
+    const minX = 32 - winState.w;
     const minY = 0;
     const maxX = window.innerWidth - 32;
     const maxY = window.innerHeight - 56;
@@ -460,29 +465,19 @@
   }
 
   // ---------- 简易统计 ----------
-  let lastFrameTs = performance.now();
-  let frames = 0;
-  function frameTick(ts) {
-    frames++;
-    const elapsed = ts - lastFrameTs;
-    if (elapsed >= 500) {
-      const fpsAcc = Math.round((frames * 1000) / elapsed);
-      frames = 0;
-      lastFrameTs = ts;
-      if (fpsEl) fpsEl.textContent = fpsAcc + ' fps';
-    }
-    requestAnimationFrame(frameTick);
-  }
-  requestAnimationFrame(frameTick);
-
+  // 不再用常驻 requestAnimationFrame 统计 FPS。CefSharp 离屏渲染会因此每帧
+  // 全量重绘 1920x1080 BGRA，再被游戏侧拷贝/上传，卡顿就是这么被自己造出来的。
   const startedAt = Date.now();
   function pad(n) { return n.toString().padStart(2, '0'); }
-  setInterval(() => {
+  function updateRuntimeStats() {
+    if (fpsEl) fpsEl.textContent = isCefOffscreen ? '按需刷新' : '预览模式';
     if (!uptimeEl) return;
     const sec = Math.floor((Date.now() - startedAt) / 1000);
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
     const s = sec % 60;
     uptimeEl.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
-  }, 1000);
+  }
+  updateRuntimeStats();
+  setInterval(updateRuntimeStats, 1000);
 })();

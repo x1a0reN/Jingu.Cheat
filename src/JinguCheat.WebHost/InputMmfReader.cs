@@ -37,6 +37,8 @@ namespace JinguCheat.WebHost
         private ChromiumWebBrowser _browser;
         private CefEventFlags _modifiers = CefEventFlags.None;
         private bool _leftDown, _rightDown, _midDown;
+        private long _eventsReceived; // 诊断用：累计收到的事件数
+        private bool _firstEventLogged;
 
         public void Start(ChromiumWebBrowser browser)
         {
@@ -94,6 +96,14 @@ namespace JinguCheat.WebHost
 
                     Thread.MemoryBarrier();
                     *(uint*)(basePtr + 4) = (tail + 1) % Capacity;
+
+                    System.Threading.Interlocked.Increment(ref _eventsReceived);
+                    if (!_firstEventLogged)
+                    {
+                        _firstEventLogged = true;
+                        Console.WriteLine("[InputReader] First mouse event received (type=" + type +
+                                          " x=" + x + " y=" + y + " btn=" + btn + ").");
+                    }
 
                     if (type == TypeMove)
                     {

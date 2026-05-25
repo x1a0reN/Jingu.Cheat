@@ -108,15 +108,22 @@ namespace JinguCheat.Overlay.Core
                 _inputRouter.SetOverlayRect(1920 - panelWidth, 0, 1920, 1080);
                 Logger?.LogInfo("[OverlayManager] InputRouter 初始化成功。");
 
-                // 5. 初始化跨进程鼠标 IPC（写端） + WH_MOUSE_LL 钩子
+                // 5. 跨进程鼠标 IPC（写端） —— LowLevelMouseHook 已禁用
+                //
+                // 历史背景：曾用 SetWindowsHookEx(WH_MOUSE_LL) 在游戏进程内拦截鼠标，
+                // 命中 panel 矩形时把事件喂给 InputMmf。该方案在某些场景下会导致：
+                //   - Alt+Tab 切屏时整个系统输入队列冻结（hook 回调超过 LowLevelHooksTimeout 默认 300ms）
+                //   - 全屏游戏 / Raw Input 路径下根本拿不到事件
+                //
+                // 现改用：JinguCheatComponent.PollUnityMouse 在 Unity 主线程 poll
+                // UnityEngine.Input.mousePosition / GetMouseButton，写入同一 InputMmfWriter。
+                // 这条链路完全不动 Win32 钩子，没有 Alt+Tab 死锁风险。
                 try
                 {
                     _inputWriter = new InputMmfWriter();
                     if (_inputWriter.Open())
                     {
-                        _inputHook = new GameInputHook { IsActive = () => IsVisible };
-                        _inputHook.Start(_inputWriter);
-                        Logger?.LogInfo("[OverlayManager] 鼠标钩子已就绪（仅在 visible 时拦截）。");
+                        Logger?.LogInfo("[OverlayManager] 鼠标 IPC 写端就绪（Unity polling 喂事件,无 Win32 hook）。");
                     }
                     else
                     {
@@ -125,23 +132,19 @@ namespace JinguCheat.Overlay.Core
                 }
                 catch (Exception inputEx)
                 {
-                    Logger?.LogError("[OverlayManager] 鼠标钩子初始化失败: ["
+                    Logger?.LogError("[OverlayManager] 鼠标 IPC 初始化失败: ["
                         + inputEx.GetType().Name + "] " + inputEx.Message);
                 }
 
-                // 5.b 跨进程键盘 IPC + WH_KEYBOARD_LL 钩子（让 Web input 框可输入）
+                // 5.b 跨进程键盘 IPC —— LowLevelKeyboardHook 同样禁用
+                // 改由 JinguCheatComponent.OnGUI 通过 IMGUI Event.current 拿键盘事件后
+                // 喂到 KeyboardMmfWriter（PollUnityKeyboard 路径）。
                 try
                 {
                     _keyboardWriter = new KeyboardMmfWriter();
                     if (_keyboardWriter.Open())
                     {
-                        _keyboardHook = new GameKeyboardHook
-                        {
-                            IsActive  = () => IsVisible,
-                            ToggleKey = (uint)GetToggleKeyCode()
-                        };
-                        _keyboardHook.Start(_keyboardWriter);
-                        Logger?.LogInfo("[OverlayManager] 键盘钩子已就绪（仅在 visible 时拦截，Toggle 键放行）。");
+                        Logger?.LogInfo("[OverlayManager] 键盘 IPC 写端就绪（IMGUI Event 喂事件,无 Win32 hook）。");
                     }
                     else
                     {
@@ -150,7 +153,7 @@ namespace JinguCheat.Overlay.Core
                 }
                 catch (Exception kbEx)
                 {
-                    Logger?.LogError("[OverlayManager] 键盘钩子初始化失败: ["
+                    Logger?.LogError("[OverlayManager] 键盘 IPC 初始化失败: ["
                         + kbEx.GetType().Name + "] " + kbEx.Message);
                 }
 
@@ -254,6 +257,19 @@ namespace JinguCheat.Overlay.Core
         /// 获取 InputRouter 实例（供外部进行输入事件处理）。
         /// </summary>
         public InputRouter GetInputRouter() => _inputRouter;
+
+        /// <summary>
+        /// 获取跨进程鼠标 IPC 写端（供 JinguCheatComponent 的 Unity 鼠标 polling 兜底使用）。
+        /// LowLevelMouseHook 在 Raw Input / 独占全屏游戏中可能不工作，
+        /// 由调用方在 Unity Update 内 poll Input.mousePosition 喂事件。
+        /// </summary>
+        internal InputMmfWriter GetInputMmfWriter() => _inputWriter;
+
+        /// <summary>
+        /// 获取跨进程键盘 IPC 写端（供 JinguCheatComponent 的 IMGUI 键盘事件兜底使用）。
+        /// LowLevelKeyboardHook 在某些游戏环境下不工作时，由 OnGUI 的 Event.current 喂事件。
+        /// </summary>
+        internal KeyboardMmfWriter GetKeyboardMmfWriter() => _keyboardWriter;
 
         /// <summary>
         /// 释放所有子系统资源（逆序）。

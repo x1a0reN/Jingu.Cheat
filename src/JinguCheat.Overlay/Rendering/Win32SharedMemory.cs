@@ -12,7 +12,7 @@ namespace JinguCheat.Overlay.Rendering
     /// 等被 strip 的类型。
     /// </para>
     /// </summary>
-    internal sealed unsafe class Win32SharedMemory : IDisposable
+    public sealed unsafe class Win32SharedMemory : IDisposable
     {
         private const uint PAGE_READWRITE = 0x04;
         private const uint FILE_MAP_READ  = 0x0004;
