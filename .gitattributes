@@ -1,0 +1,47 @@
+# ================================================================
+# JinguCheat .gitattributes
+# ================================================================
+
+# 默认按平台规范化，避免跨平台换行符冲突
+* text=auto eol=lf
+
+# Windows 专属脚本：保持 CRLF
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf
+
+# 二进制文件，禁止 LF 转换
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.dll       binary
+*.exe       binary
+*.so        binary
+*.dylib     binary
+*.bin       binary
+*.zip       binary
+*.gz        binary
+*.7z        binary
+*.pdb       binary
+*.heapsnapshot binary
+
+# 显式 LF（即便平台差异也保持 LF）
+*.cs        text eol=lf
+*.json      text eol=lf
+*.md        text eol=lf
+*.html      text eol=lf
+*.css       text eol=lf
+*.js        text eol=lf
+*.ts        text eol=lf
+*.cpp       text eol=lf
+*.cc        text eol=lf
+*.cxx       text eol=lf
+*.c         text eol=lf
+*.h         text eol=lf
+*.hpp       text eol=lf
+*.txt       text eol=lf
+*.csproj    text eol=lf
+*.sln       text eol=lf
+CMakeLists.txt text eol=lf

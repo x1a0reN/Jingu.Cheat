@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>JinguCheat.Overlay</AssemblyName>
+    <RootNamespace>JinguCheat.Overlay</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>今古群侠传游戏修改器 Overlay 插件 (独立加载器)</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>JinguCheat.Overlay.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Unity 引擎 API。compile-only：运行时使用游戏自带的 UnityEngine*.dll。
+
+      关于 CefSharp：原计划用 CefSharp.OffScreen 渲染 Web UI，但 CefSharp 内部
+      依赖 System.ModuleHandle / System.Drawing.Common 等被 Unity China 精简版
+      strip 掉的类型，类加载即 TypeLoadException。已彻底移除依赖，WebRenderEngine
+      退化为 stub（不渲染任何东西，仅生成占位帧），Web UI 后续考虑 Native overlay 渲染。
+
+      关于 Unity.InputSystem：游戏使用 new input system，IMGUI 的 Event 键盘事件
+      可能不会被分发。HotkeySystem 用反射方式调用 InputSystem API，因此 csproj
+      不需要直接引用 Unity.InputSystem，避免编译期路径依赖。
+    -->
+    <PackageReference Include="UnityEngine.Modules" Version="2021.3.29" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <!-- WebUI 文件复制到输出目录 -->
+  <ItemGroup>
+    <Content Include="WebUI\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

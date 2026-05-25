@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>JinguCheat.WebHost</AssemblyName>
+    <RootNamespace>JinguCheat.WebHost</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>JinguCheat WebUI 渲染辅助进程：承载 CefSharp.OffScreen 把 HTML 渲染成 BGRA 帧并写到命名共享内存供游戏进程读取</Description>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CefSharp.OffScreen" Version="126.2.70" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,95 @@
+# ================================================================
+# JinguCheat .gitignore
+# ================================================================
+
+# ── .NET 构建产物 ──
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+.vs/
+
+# ── NuGet 包 / 还原缓存 ──
+packages/
+*.nupkg
+*.snupkg
+[Pp]ackages.config
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+artifacts/
+
+# ── C++ / CMake 产物 ──
+build/
+[Bb]uild/
+build_verify/
+out/
+cmake-build-*/
+*.obj
+*.o
+*.lib
+*.a
+*.exp
+*.ilk
+*.pdb
+*.exe
+*.dll
+*.so
+*.dylib
+*.iobj
+*.ipdb
+*.idb
+*.tlog
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# 但保留 docs / package 目录里的小文件（如 BAT 脚本不应被排除）
+!package/*.bat
+
+# ── Visual Studio / Rider / VSCode 临时 ──
+*.swp
+*.swo
+*.tmp
+*.bak
+*~
+.idea/
+*.sln.iml
+.vshistory/
+
+# ── 操作系统垃圾 ──
+Thumbs.db
+desktop.ini
+.DS_Store
+ehthumbs.db
+
+# ── 日志 / 配置（运行时产生）──
+*.log
+JinguCheat.cfg
+JinguCheat.Cheats.json
+JinguCheat.Cheats.*.bak.json
+cef_cache/
+GPUCache/
+ShaderCache/
+locales/
+
+# ── 工具二进制（按项目策略放在 tools/ 仅本地使用）──
+tools/*.exe
+tools/*.zip
+
+# 但保留 tools/README 之类的说明文档
+!tools/README*
+!tools/*.md
+
+# ── 测试 / 覆盖率产物 ──
+TestResults/
+*.coverage
+*.coveragexml
+coverage/

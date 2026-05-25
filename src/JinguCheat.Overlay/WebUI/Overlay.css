@@ -1,0 +1,1365 @@
+/* ============================================================
+ * JinguCheat Overlay — TRICKER 风格浮窗
+ *
+ * 视觉对齐 TrickerPreview：
+ *   - 玻璃强容器 (--glass-bg-strong + blur 24)
+ *   - 紫色主调点缀（标题指示条 / Toggle on / Slider thumb / Slider value）
+ *   - 标准卡片 (--color-card + border) 装信息
+ *   - .btn / .btn-primary / .input / .badge 全部对齐 TRICKER globals.css
+ *
+ * 跟手设计：默认状态 transform 不带 transition，仅入场短暂启用，
+ *   防止拖拽视觉延迟。
+ * ============================================================ */
+
+/* --- reset --- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  width: 100%; height: 100%;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  overflow: hidden;
+  cursor: default;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+button:focus, :focus-visible { outline: none; }
+input, textarea { font: inherit; color: inherit; }
+input::placeholder, textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
+::selection { color: var(--color-text-primary); background: var(--color-primary-surface-active); }
+
+/* ============================================================
+ * 全屏画布（panel 之外加一层暗化遮罩）
+ * 仅在 .app.is-visible 时启用 backdrop，让游戏画面被压暗，
+ * 突出修改器面板。透明度 0.45 不会盖过游戏画面太多。
+ * ============================================================ */
+.app {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  display: flex;
+  transition: background var(--duration-normal) var(--ease-standard);
+}
+.app.is-visible {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* ============================================================
+ * 左上角 HUD：运行状态 / 作者 / 主题切换
+ * 跟随 panel 显示/隐藏；不会被拖动（panel 拖动时它原位）
+ * ============================================================ */
+.hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  font-size: var(--text-tiny);
+  color: var(--color-text-secondary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  user-select: none;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--duration-normal) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-standard);
+}
+.app.is-visible .hud {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hud-row.hud-theme {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.hud-label {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  letter-spacing: 0.3px;
+}
+.hud-text { letter-spacing: 0.3px; }
+.hud-text.muted { color: var(--color-text-muted); }
+.hud-sep {
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.hud-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 6px rgba(43, 200, 79, 0.4);
+}
+
+.theme-swatch {
+  width: 14px; height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--swatch);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.theme-swatch:hover {
+  transform: scale(1.18);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.theme-swatch.is-active {
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px var(--swatch), 0 0 6px var(--swatch);
+}
+
+/* 背景切换 swatch — 14×14 圆，里面用预设缩略图代表四种风格 */
+.bg-swatch {
+  width: 14px; height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #14141a;          /* default fallback */
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.bg-swatch:hover {
+  transform: scale(1.18);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.bg-swatch.is-active {
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0 6px rgba(255, 255, 255, 0.4);
+}
+
+.bg-swatch[data-style="bg-default"] { background: #14141a; }
+.bg-swatch[data-style="bg1"] { background: url("backgrounds/1.png") center / cover no-repeat, #14141a; }
+.bg-swatch[data-style="bg2"] { background: url("backgrounds/2.png") center / cover no-repeat, #14141a; }
+.bg-swatch[data-style="bg3"] { background: url("backgrounds/3.png") center / cover no-repeat, #14141a; }
+.bg-swatch[data-style="bg4"] { background: url("backgrounds/4.png") center / cover no-repeat, #14141a; }
+
+/* ============================================================
+ * Window — TRICKER glass-strong 浮窗
+ * ============================================================ */
+.window {
+  position: absolute;
+  top: 0; left: 0;
+  /* 默认尺寸调大；用 CSS 变量驱动，方便 JS 拖拽 resize 时直接改变量 */
+  width: var(--win-w, 960px);
+  height: var(--win-h, 680px);
+  min-width: 560px;
+  min-height: 420px;
+  max-width: 100vw;
+  max-height: 100vh;
+  display: flex;
+  flex-direction: column;
+
+  /* 主体玻璃背景层 + 数据驱动的纹理底图（见下方 [data-bg=...]） */
+  background: var(--glass-bg-strong);
+  border: var(--border-width) solid var(--glass-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  overflow: hidden;
+
+  opacity: 0;
+  transform: translate3d(var(--win-x, 0px), var(--win-y, 0px), 0) scale(0.96);
+  transition: opacity 220ms var(--ease-standard);
+  will-change: transform, width, height;
+}
+
+/* ============================================================
+ * 程序化背景预设 — 通过 .window[data-bg="..."] 切换。
+ * 用 ::before 铺一层"画布"，z-index 0，不挡内容。
+ * 所有预设都是叠加层，玻璃质感由窗口本身的 backdrop-filter 提供。
+ * 默认 (data-bg 不设或 = "default") 不显示。
+ * ============================================================ */
+.window > .window-titlebar,
+.window > .window-tabs,
+.window > .window-content,
+.window > .banner { position: relative; z-index: 1; }
+
+.window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 280ms var(--ease-standard);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.window[data-bg="bg1"]::before,
+.window[data-bg="bg2"]::before,
+.window[data-bg="bg3"]::before,
+.window[data-bg="bg4"]::before {
+  opacity: 1;
+}
+
+.window[data-bg="bg1"]::before { background-image: url("backgrounds/1.png"); }
+.window[data-bg="bg2"]::before { background-image: url("backgrounds/2.png"); }
+.window[data-bg="bg3"]::before { background-image: url("backgrounds/3.png"); }
+.window[data-bg="bg4"]::before { background-image: url("backgrounds/4.png"); }
+
+/* 背景之上叠一层主题色微染 + 暗化遮罩，让文字始终可读 */
+.window[data-bg="bg1"]::after,
+.window[data-bg="bg2"]::after,
+.window[data-bg="bg3"]::after,
+.window[data-bg="bg4"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.10) 0%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(135deg, var(--color-primary-surface) 0%, transparent 50%);
+}
+.window.is-entering {
+  transition:
+    opacity 220ms var(--ease-standard),
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.window.is-visible {
+  opacity: 1;
+  transform: translate3d(var(--win-x, 0px), var(--win-y, 0px), 0) scale(1);
+}
+.window.is-settled {
+  transition: opacity 220ms var(--ease-standard);
+}
+/* 顶部内反光 — TRICKER 同款 */
+.window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ============================================================
+ * 标题栏 — 与主体融为一体（无独立底色 / 无分割线）
+ * ============================================================ */
+.window-titlebar {
+  flex: 0 0 40px;
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: transparent;       /* 与窗口主体同色 */
+  border-bottom: none;            /* 去掉分割线 */
+  cursor: grab;
+}
+.window-titlebar:active { cursor: grabbing; }
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 游戏图标 */
+.titlebar-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-drag: none;
+  border-radius: 3px;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+/* 兼容老的紫色方块（HTML 已不再使用，但保留样式以防回退）*/
+.titlebar-indicator {
+  width: 6px; height: 6px;
+  border-radius: 1px;
+  background: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.titlebar-title {
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  letter-spacing: 0.4px;
+}
+.titlebar-subtitle { display: none; }
+
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  cursor: default;
+}
+.titlebar-actions * { cursor: pointer; }
+
+.window-icon-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  border: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+.window-icon-btn:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, var(--state-hover-opacity));
+}
+.window-icon-btn:active {
+  background: rgba(255, 255, 255, var(--state-active-opacity));
+}
+.window-icon-btn.close:hover {
+  color: var(--color-text-primary);
+  background: var(--color-error);
+}
+
+/* ============================================================
+ * Tabs — 截图风：无外框胶囊，活跃 tab 下方画一段
+ *  紫色发光弧形指示器（中间深两端淡），整个 tab 区底部一条
+ *  贯穿的细分隔线（与正文分隔）。
+ *
+ *  pill 实现：
+ *    - 主体：6px 高、底部圆角的渐变条，central glow
+ *    - 通过 transform 在 tabs 之间用 spring 滑动
+ * ============================================================ */
+.window-tabs {
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+  display: flex;
+  background: transparent;
+  border-bottom: none;
+  overflow: visible;
+}
+
+.tabs-track {
+  position: relative;
+  display: inline-flex;
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  /* 底部贯穿分隔线 */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  width: 100%;
+}
+
+/* 活跃指示器 — 中间宽两端淡的弧形 */
+.tabs-pill {
+  position: absolute;
+  bottom: -1px;       /* 压在底部分隔线上 */
+  left: 0;
+  height: 2px;
+  width: 0;
+  border-radius: 2px;
+  pointer-events: none;
+  /* 中间深两端淡 */
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-primary) 30%,
+    var(--color-primary) 70%,
+    transparent 100%
+  );
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 200ms var(--ease-standard);
+  opacity: 0;
+}
+.tabs-track.is-armed .tabs-pill { opacity: 1; }
+
+.tab {
+  position: relative;
+  z-index: 1;
+  height: 38px;
+  padding: 0 var(--space-5);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-h3);
+  font-weight: var(--weight-medium);
+  letter-spacing: 1px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-normal) var(--ease-standard);
+}
+.tab:hover {
+  color: var(--color-text-primary);
+}
+.tab.active {
+  color: var(--color-text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+/* ============================================================
+ * Pane 切换动画：内容上浮 + 微模糊散焦消失
+ *   --pane-from 由 JS 注入控制方向（左/右滑入）
+ * ============================================================ */
+@keyframes tab-pane-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--pane-from, 0px), 8px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+    filter: blur(0);
+  }
+}
+.tab-pane { display: none; flex-direction: column; gap: var(--space-3); }
+.tab-pane.active {
+  display: flex;
+  animation: tab-pane-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* 子卡片错峰进入 — 视觉层次更细 */
+.tab-pane.active > .card { animation: tab-pane-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.tab-pane.active > .card:nth-child(1) { animation-delay: 40ms; }
+.tab-pane.active > .card:nth-child(2) { animation-delay: 90ms; }
+.tab-pane.active > .card:nth-child(3) { animation-delay: 140ms; }
+.tab-pane.active > .card:nth-child(4) { animation-delay: 190ms; }
+
+/* ============================================================
+ * Resize 抓手：8 个方向，鼠标悬浮变 cursor。
+ *   - 边：宽 6px，长度铺满；位于内边缘
+ *   - 角：12×12，叠在边之上 (z-index 高)
+ *   只在窗口可见时启用，避免初始化期间误触
+ * ============================================================ */
+.resize-grip {
+  position: absolute;
+  z-index: 5;
+}
+.resize-grip.n  { top: -3px;    left: 12px;    right: 12px;    height: 6px;  cursor: ns-resize; }
+.resize-grip.s  { bottom: -3px; left: 12px;    right: 12px;    height: 6px;  cursor: ns-resize; }
+.resize-grip.w  { top: 12px;    bottom: 12px;  left: -3px;     width: 6px;   cursor: ew-resize; }
+.resize-grip.e  { top: 12px;    bottom: 12px;  right: -3px;    width: 6px;   cursor: ew-resize; }
+.resize-grip.nw { top: -4px;    left: -4px;    width: 16px;    height: 16px; cursor: nwse-resize; z-index: 6; }
+.resize-grip.ne { top: -4px;    right: -4px;   width: 16px;    height: 16px; cursor: nesw-resize; z-index: 6; }
+.resize-grip.sw { bottom: -4px; left: -4px;    width: 16px;    height: 16px; cursor: nesw-resize; z-index: 6; }
+.resize-grip.se { bottom: -4px; right: -4px;   width: 16px;    height: 16px; cursor: nwse-resize; z-index: 6; }
+
+/* 右下角加一个肉眼可见的小三角，提示用户可以拖 */
+.resize-grip.se::after {
+  content: "";
+  position: absolute;
+  right: 4px; bottom: 4px;
+  width: 8px; height: 8px;
+  background:
+    linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.20) 50%);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* resize 中：禁用 transition + 给文本反选保护 */
+.window.is-resizing { transition: none !important; }
+.window.is-resizing * { user-select: none !important; }
+
+/* ============================================================
+ * Content — 让卡片像漂浮在窗口里
+ * ============================================================ */
+.window-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.window-content::-webkit-scrollbar { width: 8px; }
+.window-content::-webkit-scrollbar-track { background: transparent; }
+.window-content::-webkit-scrollbar-thumb {
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-color: var(--color-border-hover);
+}
+.window-content::-webkit-scrollbar-thumb:hover {
+  background-color: var(--glass-border-strong);
+}
+
+.tab-pane { display: none; flex-direction: column; gap: var(--space-3); }
+.tab-pane.active { display: flex; }
+
+/* ============================================================
+ * Card — 漂浮卡片
+ *   - 比窗口背景略亮一点，自带反光（顶部内描边）
+ *   - 圆角更大，让"独立浮岛"感更强
+ *   - 阴影柔和，承接窗口主光源
+ * ============================================================ */
+.card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.04);
+  border: var(--border-width) solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.card-header {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: none;
+  background: transparent;
+}
+.card-title {
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  display: flex; align-items: center; gap: var(--space-2);
+  letter-spacing: 0.2px;
+}
+.card-title-dot {
+  width: 4px; height: 16px;
+  border-radius: 2px;
+  background: var(--color-primary);
+}
+.card-subtitle {
+  font-size: var(--text-tiny);
+  color: var(--color-text-muted);
+  letter-spacing: 0.3px;
+}
+.card-body { padding: var(--space-1) var(--space-4) var(--space-3); }
+.card-body > * + * { margin-top: var(--space-2-5); }
+
+/* ============================================================
+ * Field
+ * ============================================================ */
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-md);
+}
+.field-label {
+  font-size: var(--text-body);
+  color: var(--color-text-primary);
+  flex: 1;
+  min-width: 0;
+}
+.field-hint {
+  display: block;
+  font-size: var(--text-tiny);
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+/* ============================================================
+ * Inputs — 融入式幽灵输入框
+ *   默认：透明底色 + 极淡内边框，悬浮才出现轮廓
+ *   聚焦：主题色描边 + 柔和外辉 + 轻微缩放，带回弹曲线
+ *   不再用实色 layer，避免和卡片背景冲突
+ * ============================================================ */
+.input,
+.select {
+  height: var(--control-height-md);
+  width: 140px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid transparent;
+  font-size: var(--text-body);
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+  outline: none;
+  transition:
+    background-color var(--duration-normal) var(--ease-standard),
+    border-color var(--duration-normal) var(--ease-standard),
+    box-shadow var(--duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform var(--duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.input:hover,
+.select:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+.input:focus,
+.select:focus {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 0 3px var(--color-primary-surface),
+    0 4px 16px var(--color-primary-surface-hover);
+  transform: translateY(-1px);
+}
+.input[type="number"]::-webkit-outer-spin-button,
+.input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.input[type="number"] { -moz-appearance: textfield; }
+
+/* select 下拉箭头自定义（chrome 默认丑） */
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23B3B3BD' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
+  text-align: left;
+}
+
+/* ============================================================
+ * Toggle — 拨片带回弹动画
+ * ============================================================ */
+.toggle {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-track {
+  position: absolute; inset: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  border: var(--border-width) solid rgba(255, 255, 255, 0.10);
+  transition:
+    background-color 240ms var(--ease-standard),
+    border-color 240ms var(--ease-standard);
+}
+.toggle-thumb {
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 16px; height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-secondary);
+  /* 弹性回弹：超出再回 */
+  transition:
+    left 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 240ms var(--ease-standard),
+    width 200ms var(--ease-standard);
+}
+/* 按下瞬间小拉长（液态感） */
+.toggle:active .toggle-thumb { width: 22px; }
+.toggle input:checked ~ .toggle-track {
+  background: var(--color-primary);
+  border-color: var(--color-primary-border);
+}
+.toggle input:checked ~ .toggle-track .toggle-thumb {
+  left: 18px;
+  background: var(--color-text-primary);
+}
+.toggle:active input:checked ~ .toggle-track .toggle-thumb {
+  left: 12px;
+}
+.toggle:hover .toggle-track { border-color: rgba(255, 255, 255, 0.18); }
+
+/* ============================================================
+ * Slider — fill / unfill 双色 + 刻度 + 同心环 handle
+ *
+ *  - 用 CSS 变量 --slider-fill (0..100) 驱动 track 渐变；JS 在 input 时更新
+ *  - 已填充区使用主题色渐变 + 内辉，未填充区用透明白
+ *  - handle 为同心环：外层主题色环、内层白点；hover/active 时外环扩散
+ *  - 下方一行刻度由 JS 根据 data-ticks 属性生成 (默认 5 段)
+ * ============================================================ */
+.slider-row {
+  --slider-fill: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 100%;
+}
+.slider-head { display: flex; align-items: center; justify-content: space-between; }
+.slider-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-text-primary);
+  background: var(--color-primary-surface);
+  border: 1px solid var(--color-primary-border);
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  min-width: 56px;
+  text-align: center;
+  letter-spacing: 0.2px;
+  transition: transform 200ms var(--ease-standard);
+}
+.slider-row:focus-within .slider-value { transform: scale(1.06); }
+
+/* track 容器：用一个 div 包住 slider + ticks 才能精准对齐 */
+.slider-wrap {
+  position: relative;
+  padding: 6px 0 14px; /* 上下留出 handle/ticks 空间 */
+}
+
+/* 真正的 input[type=range] —— track 透明，作为隐形导轨；
+ * 可见填充由下面的 .slider-wrap::before 单独绘制，
+ * 这样只有一条填充带，且可以独立设置过渡曲线。 */
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  outline: none;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background 200ms var(--ease-standard);
+}
+.slider:hover { background: rgba(255, 255, 255, 0.10); }
+
+/* fill 唯一可见层：::before 上画的发光条，宽度由 --slider-fill 控制。
+ *
+ * 关键：原生 range 的 thumb 中心被 thumb-size/2 内夹（不会贴 track 两端），
+ * 所以 fill 不能用整条 track 宽度 × 百分比，否则 100% 时 fill 跑到最右、
+ * 而 handle 中心仍停在右端 -8px，结果填充条尾部反向遮住 handle。
+ *
+ * 解决：fill 的可视区两端各内缩 8px (= handle 半径)，让 fill 终点
+ * 始终对齐 handle 中心，跟手不遮挡。
+ *
+ * thumb 宽度 16 → 半径 8。
+ */
+.slider-wrap {
+  --thumb-radius: 8px;
+}
+.slider-wrap::before {
+  content: "";
+  position: absolute;
+  left: var(--thumb-radius);          /* 起点对齐 thumb 最左中心 */
+  top: 9px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  /* fill 实际宽度 = (容器宽 - 2×thumb半径) × 百分比 */
+  width: calc((100% - var(--thumb-radius) * 2) * var(--slider-fill, 0%) / 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-primary-hover) 100%
+  );
+  box-shadow:
+    0 0 8px var(--color-primary-surface-hover),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  opacity: 0.9;
+  transition:
+    width 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 200ms var(--ease-standard),
+    opacity 200ms var(--ease-standard);
+  z-index: 0;          /* fill 在底 */
+}
+.slider {
+  position: relative;
+  z-index: 1;          /* handle 浮在 fill 之上 */
+}
+.slider-wrap:hover::before {
+  box-shadow:
+    0 0 14px var(--color-primary-surface-active),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.20);
+  opacity: 1;
+}
+
+/* —— Handle —— 同心双层 + 内白点 + hover 扩散环 */
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  /* 通过双层 box-shadow 模拟"环 + 内点 + 外辉" */
+  background: var(--color-text-primary);
+  border: 0;
+  cursor: grab;
+  box-shadow:
+    /* 内层主题色环 */
+    0 0 0 2px var(--color-primary),
+    /* 外层透明扩散环（hover 才显形）*/
+    0 0 0 0 var(--color-primary-surface),
+    /* 投影 */
+    0 2px 6px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms var(--ease-standard);
+}
+.slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 2px var(--color-primary-hover),
+    0 0 0 5px var(--color-primary-surface),
+    0 4px 10px rgba(0, 0, 0, 0.6);
+}
+.slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.22);
+  box-shadow:
+    0 0 0 2px var(--color-primary-active),
+    0 0 0 8px var(--color-primary-surface-active),
+    0 6px 14px rgba(0, 0, 0, 0.7);
+}
+
+/* —— 刻度 —— 由 JS 注入 N 个 .tick；用 flex 均分 */
+.slider-ticks {
+  position: absolute;
+  left: 7px;          /* 让首尾刻度对齐 handle 中心 */
+  right: 7px;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.tick {
+  display: block;
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.10);
+  transition: background 200ms var(--ease-standard);
+}
+/* 已被 fill 覆盖的刻度变主题色（JS 动态加 .is-passed） */
+.tick.is-passed {
+  background: var(--color-primary);
+  box-shadow: 0 0 4px var(--color-primary-surface-active);
+}
+
+/* ============================================================
+ * Buttons — 涟漪 + 微抬升
+ * ============================================================ */
+.btn {
+  position: relative;
+  height: var(--control-height-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid rgba(255, 255, 255, 0.06);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.04);
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    background-color var(--duration-normal) var(--ease-standard),
+    border-color var(--duration-normal) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-normal) var(--ease-standard);
+}
+.btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+}
+.btn:active {
+  transform: translateY(0) scale(0.98);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-inset-pressed);
+}
+.btn:disabled {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.04);
+  color: var(--color-text-disabled);
+  pointer-events: none;
+}
+.btn-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary-border);
+  box-shadow: 0 4px 12px var(--color-primary-surface-active);
+}
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-border-hover);
+  box-shadow: 0 6px 18px var(--color-primary-surface-active);
+}
+.btn-primary:active {
+  background: var(--color-primary-active);
+  border-color: var(--color-primary-border-active);
+}
+
+/* 点击涟漪：JS 在 .btn 上点击时插入 .btn-ripple */
+.btn-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+  transform: scale(0);
+  animation: btn-ripple 600ms ease-out;
+  pointer-events: none;
+}
+@keyframes btn-ripple {
+  to { transform: scale(4); opacity: 0; }
+}
+
+/* ============================================================
+ * Badge — TRICKER .badge / .badge-primary
+ * ============================================================ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border);
+  background: var(--color-layer);
+  color: var(--color-text-primary);
+  font-size: var(--text-tiny);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+.badge-primary { background: var(--color-primary-surface); border-color: var(--color-primary-border); }
+.badge-success { color: var(--color-success); background: var(--color-success-surface); border-color: var(--color-success-border); }
+.badge-warning { color: var(--color-warning); background: var(--color-warning-surface); border-color: var(--color-warning-border); }
+.badge-error   { color: var(--color-error);   background: var(--color-error-surface);   border-color: var(--color-error-border); }
+.badge-info    { color: var(--color-info);    background: var(--color-info-surface);    border-color: var(--color-info-border); }
+
+/* ============================================================
+ * Status bar
+ * ============================================================ */
+.window-statusbar {
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-top: var(--border-width) solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.20);
+  font-size: var(--text-tiny);
+  color: var(--color-text-secondary);
+}
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+}
+.status-dot--info    { background: var(--color-info); }
+.status-dot--warning { background: var(--color-warning); }
+.status-divider {
+  width: 1px; height: 12px;
+  background: var(--glass-border);
+  margin: 0 var(--space-1);
+}
+.status-text.muted { color: var(--color-text-muted); }
+.status-grow { flex: 1; }
+.status-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border);
+  background: var(--color-button);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ============================================================
+ * Stat row
+ * ============================================================ */
+.stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-size: var(--text-body);
+}
+.stat-row:last-child { border-bottom: none; }
+.stat-row .stat-key { color: var(--color-text-secondary); }
+.stat-row .stat-val {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+}
+.stat-row .stat-val.accent  { color: var(--color-primary); }
+.stat-row .stat-val.success { color: var(--color-success); }
+
+/* ============================================================
+ * Empty
+ * ============================================================ */
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ============================================================
+ * Toast 队列（task 13.3）
+ *   - 容器贴在 <body> 顶部右侧，不被窗口裁剪
+ *   - 三个 level 按 design tokens 着色
+ *   - 入场右滑、离场右淡
+ * ============================================================ */
+.toast-host {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* 容器本身不挡 */
+}
+.toast {
+  pointer-events: auto;
+  min-width: 220px;
+  max-width: 360px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-small);
+  color: var(--color-text-primary);
+  background: var(--color-layer);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-subtle);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateX(12px);
+  transition:
+    opacity 200ms var(--ease-standard),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  letter-spacing: 0.2px;
+}
+.toast.is-shown {
+  opacity: 1;
+  transform: translateX(0);
+}
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateX(12px);
+}
+.toast .toast-text { flex: 1; min-width: 0; word-break: break-word; }
+.toast .toast-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  letter-spacing: 0;
+}
+.toast--info {
+  background: var(--color-info-surface);
+  border-color: var(--color-info-border);
+  border-left: 3px solid var(--color-info);
+}
+.toast--warning {
+  background: var(--color-warning-surface);
+  border-color: var(--color-warning-border);
+  border-left: 3px solid var(--color-warning);
+}
+.toast--error {
+  background: var(--color-error-surface);
+  border-color: var(--color-error-border);
+  border-left: 3px solid var(--color-error);
+}
+
+/* ============================================================
+ * 顶部 Banner（task 13.3）
+ *   - 标题栏与 tab 导航之间的一条横幅
+ *   - 颜色由 level 决定；可关闭按钮仅紧急关闭场景显示
+ * ============================================================ */
+.banner {
+  flex: 0 0 auto;
+  margin: 0 var(--space-3);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-small);
+  color: var(--color-text-primary);
+  background: var(--color-layer);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  letter-spacing: 0.2px;
+}
+.banner.hidden { display: none; }
+.banner .banner-text { flex: 1; min-width: 0; }
+.banner .banner-close {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.banner .banner-close:hover { background: rgba(255, 255, 255, 0.16); }
+
+.banner--info {
+  background: var(--color-info-surface);
+  border-color: var(--color-info-border);
+  color: var(--color-text-primary);
+}
+.banner--warning {
+  background: var(--color-warning-surface);
+  border-color: var(--color-warning-border);
+}
+.banner--error {
+  background: var(--color-error-surface);
+  border-color: var(--color-error-border);
+}
+.banner--success {
+  background: var(--color-success-surface);
+  border-color: var(--color-success-border);
+}
+
+/* ============================================================
+ * 批量进度条（task 13.3）
+ *   - 浮在窗口底部边缘的细长条
+ *   - displayName + 进度条 + 文本 + 取消按钮
+ * ============================================================ */
+.batch-progress {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-subtle);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: var(--text-small);
+  color: var(--color-text-primary);
+}
+.batch-progress.hidden { display: none; }
+.batch-progress .batch-info {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  max-width: 220px;
+}
+.batch-progress .batch-name {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.batch-progress .batch-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.batch-progress .batch-bar {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.batch-progress .batch-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-primary-hover) 100%
+  );
+  box-shadow: 0 0 8px var(--color-primary-surface-active);
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.batch-progress.is-done .batch-fill {
+  background: linear-gradient(90deg, var(--color-success) 0%, var(--color-success) 100%);
+  box-shadow: 0 0 8px var(--color-success-surface);
+}
+.batch-progress.is-cancelled .batch-fill {
+  background: linear-gradient(90deg, var(--color-warning) 0%, var(--color-warning) 100%);
+  box-shadow: 0 0 8px var(--color-warning-surface);
+}
+.batch-progress .batch-cancel {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 160ms var(--ease-standard);
+}
+.batch-progress .batch-cancel:hover { background: rgba(255, 255, 255, 0.14); }
+.batch-progress .batch-cancel:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ============================================================
+ * Tab 健康降级 indicator
+ *   - 在 .tab 右上角加一个红色小圆点
+ *   - 鼠标悬停时由 native title 提供 tooltip
+ * ============================================================ */
+.tab { position: relative; }
+.tab .tab-health-dot {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-error);
+  box-shadow: 0 0 4px var(--color-error);
+  pointer-events: auto;
+  cursor: help;
+}
+
+/* ============================================================
+ * Profile 卡片（task 13.5）
+ *   - 关于 tab 末尾追加一个卡片
+ *   - 复用现有 .card / .field / .btn 样式；额外定义 btn-danger
+ * ============================================================ */
+.profile-card .profile-actions { margin-top: 4px; }
+.profile-card .select { width: 200px; }
+
+.btn-danger {
+  background: var(--color-error-surface);
+  border-color: var(--color-error-border);
+  color: var(--color-error);
+}
+.btn-danger:hover {
+  background: var(--color-error-surface);
+  border-color: var(--color-error);
+  color: var(--color-text-primary);
+  box-shadow: 0 6px 16px rgba(239, 65, 63, 0.24);
+}
+.btn-danger:active {
+  background: var(--color-error-surface);
+  border-color: var(--color-error);
+}
+
+
+/* ============================================================
+ * Hotkey 卡片(task 13.4)
+ *   - 游戏 tab 末尾追加,复用 .card / .field / .btn / .select
+ *   - 热键表格走自定义 .hotkey-table 样式,与 .stat-row 风格协调
+ *   - 录制中给录制按钮加紫色 outline,其它录制按钮置灰禁交互
+ * ============================================================ */
+.hotkey-card .hotkey-scheme-select { width: 200px; }
+
+.hotkey-table-wrap {
+  width: 100%;
+  margin-top: 4px;
+}
+.hotkey-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+}
+.hotkey-table thead th {
+  text-align: left;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hotkey-table tbody td {
+  padding: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  color: var(--color-text-primary);
+  vertical-align: middle;
+}
+.hotkey-table tbody tr:last-child td { border-bottom: none; }
+.hotkey-table .col-name { width: 38%; }
+.hotkey-table .col-key  { width: 30%; }
+.hotkey-table .col-actions {
+  width: 32%;
+  text-align: right;
+  white-space: nowrap;
+}
+.hotkey-table .col-actions .btn { margin-left: 6px; }
+.hotkey-table .empty {
+  text-align: center;
+  color: var(--color-text-muted);
+  padding: 14px 8px;
+}
+
+.hotkey-table .kbd {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  font-family: var(--font-family-mono, monospace);
+  font-size: var(--text-tiny);
+  color: var(--color-text-primary);
+}
+.hotkey-table .hotkey-changed {
+  margin-left: 6px;
+  color: var(--color-primary);
+  font-weight: var(--weight-bold);
+}
+
+/* 录制态:高亮当前录制按钮,其它按钮置灰禁交互 */
+.hotkey-card.hotkey-recording .btn { opacity: 0.55; pointer-events: none; }
+.hotkey-card.hotkey-recording .btn.is-recording {
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--color-primary-surface-active);
+  border-color: var(--color-primary);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+/* ============================================================
+ * Panel-Binder 状态可视化（task 13.2 第 4 段）
+ *   - .is-ipc-offline       桥不可用：所有受控控件灰显
+ *   - .is-session-forbidden 当前 SessionState 不在模块 AvailableIn：
+ *                           不影响 disabled 行为，仅给 .field 视觉提示
+ *   - 控件本身的 :disabled 由浏览器渲染（已有 .btn:disabled 样式覆盖）
+ * ============================================================ */
+.is-ipc-offline {
+  filter: grayscale(0.4);
+  cursor: not-allowed !important;
+}
+.is-session-forbidden {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+}

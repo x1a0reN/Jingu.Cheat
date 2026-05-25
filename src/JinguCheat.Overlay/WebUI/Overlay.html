@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jingu Cheat</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="Overlay.css">
+  <script src="cheat-ipc.js" defer></script>
+  <script src="Overlay.js" defer></script>
+  <script src="ui-feedback.js" defer></script>
+  <script src="panel-binder.js" defer></script>
+  <script src="profile-switcher.js" defer></script>
+  <script src="hotkey-recorder.js" defer></script>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== 左上角浮动状态栏（来自预览页设计）===== -->
+  <aside class="hud" id="hud">
+    <div class="hud-row">
+      <span class="hud-dot" id="hud-status-dot"></span>
+      <span class="hud-label">JinguCheat</span>
+      <span class="hud-sep"></span>
+      <span class="hud-text muted">运行中</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-text muted">作者</span>
+      <span class="hud-text">x1a0reN</span>
+      <span class="hud-sep"></span>
+      <span class="hud-text muted">v1.0</span>
+    </div>
+    <div class="hud-row hud-theme">
+      <span class="hud-text muted">主题</span>
+      <button class="theme-swatch" data-theme="violet" title="紫色（默认）" style="--swatch:#9147FF"></button>
+      <button class="theme-swatch" data-theme="teal"   title="墨绿"          style="--swatch:#3A8E7E"></button>
+      <button class="theme-swatch" data-theme="amber"  title="旧黄铜"        style="--swatch:#C0894A"></button>
+      <button class="theme-swatch" data-theme="rose"   title="砖红"          style="--swatch:#A4453E"></button>
+      <button class="theme-swatch" data-theme="azure"  title="雾蓝"          style="--swatch:#5C7C9A"></button>
+    </div>
+    <div class="hud-row hud-bg">
+      <span class="hud-text muted">背景</span>
+      <button class="bg-swatch" data-bg="default"  title="无（玻璃直透）" data-style="bg-default"></button>
+      <button class="bg-swatch" data-bg="bg1"      title="背景 1"          data-style="bg1"></button>
+      <button class="bg-swatch" data-bg="bg2"      title="背景 2"          data-style="bg2"></button>
+      <button class="bg-swatch" data-bg="bg3"      title="背景 3"          data-style="bg3"></button>
+      <button class="bg-swatch" data-bg="bg4"      title="背景 4"          data-style="bg4"></button>
+    </div>
+  </aside>
+
+  <!-- ===== 浮动窗口 ===== -->
+  <section class="window" id="window" role="dialog" aria-label="Jingu Cheat">
+
+    <!-- 8 个 resize 抓手 -->
+    <span class="resize-grip n"  data-resize="n"></span>
+    <span class="resize-grip s"  data-resize="s"></span>
+    <span class="resize-grip w"  data-resize="w"></span>
+    <span class="resize-grip e"  data-resize="e"></span>
+    <span class="resize-grip nw" data-resize="nw"></span>
+    <span class="resize-grip ne" data-resize="ne"></span>
+    <span class="resize-grip sw" data-resize="sw"></span>
+    <span class="resize-grip se" data-resize="se"></span>
+
+    <!-- 标题栏（拖动手柄）-->
+    <header class="window-titlebar" id="titlebar">
+      <div class="titlebar-left">
+        <img class="titlebar-icon" src="icon.png" alt="" draggable="false" />
+        <div class="titlebar-title">今古群侠传</div>
+      </div>
+      <div class="titlebar-actions">
+        <button class="window-icon-btn" id="btn-minimize" type="button" title="最小化">
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+            <line x1="3" y1="11" x2="13" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="window-icon-btn close" id="btn-close" type="button" title="隐藏 (Home)">
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 顶部 Banner（Bridge 状态 / 紧急关闭 / 业务 banner 共用） -->
+    <div id="banner" class="banner hidden" role="status">
+      <span class="banner-text"></span>
+      <button type="button" class="banner-close" title="关闭" style="display:none;">我知道</button>
+    </div>
+
+    <!-- Tab 导航 -->
+    <nav class="window-tabs">
+      <div class="tabs-track" id="tabs-track" role="tablist">
+        <span class="tabs-pill" id="tabs-pill" aria-hidden="true"></span>
+        <button class="tab active" data-tab="role"   role="tab">角色</button>
+        <button class="tab"        data-tab="combat" role="tab">战斗</button>
+        <button class="tab"        data-tab="items"  role="tab">物品</button>
+        <button class="tab"        data-tab="game"   role="tab">游戏</button>
+        <button class="tab"        data-tab="about"  role="tab">关于</button>
+      </div>
+    </nav>
+
+    <!-- 内容 -->
+    <main class="window-content" id="window-content">
+
+      <!-- ============ 角色 ============ -->
+      <section class="tab-pane active" data-pane="role">
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>基础属性</span>
+            <span class="card-subtitle">最大值上限</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label class="field-label">生命值上限</label>
+              <input class="input" type="number" min="1" max="999999" placeholder="例如 99999" data-ipc-input="player.set-hp-max" data-ipc-arg="value" data-ipc-state-key="live.maxHp">
+            </div>
+            <div class="field">
+              <label class="field-label">内力值上限</label>
+              <input class="input" type="number" min="1" max="999999" placeholder="例如 99999" data-ipc-input="player.set-mp-max" data-ipc-arg="value" data-ipc-state-key="live.maxMp">
+            </div>
+            <div class="field">
+              <label class="field-label">精力上限</label>
+              <input class="input" type="number" min="1" max="999999" placeholder="例如 99999" data-ipc-input="player.set-jingli-max" data-ipc-arg="value" data-ipc-state-key="live.maxJingLi">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>状态加成</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">无敌模式
+                <span class="field-hint">无视所有伤害</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-todo="player 模块无 toggle-invincible，需走 combat.toggle-player-invincible（仅战斗中可用）">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">无视消耗
+                <span class="field-hint">技能 / 物品不扣资源</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="player.toggle-no-cost" data-ipc-state-key="config.noCost">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">一键满血气
+                <span class="field-hint">立即恢复 HP / MP / 精力</span>
+              </span>
+              <button class="btn btn-primary" type="button" data-ipc-button="player.one-key-recover">立即恢复</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>当前属性</span>
+            <span class="card-subtitle">直接写入当前值</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label class="field-label">生命值 (HP)</label>
+              <input class="input" type="number" min="0" max="999999" placeholder="例如 9999" data-ipc-input="player.set-hp" data-ipc-arg="value">
+            </div>
+            <div class="field">
+              <label class="field-label">内力值 (MP)</label>
+              <input class="input" type="number" min="0" max="999999" placeholder="例如 9999" data-ipc-input="player.set-mp" data-ipc-arg="value">
+            </div>
+            <div class="field">
+              <label class="field-label">精力 (JingLi)</label>
+              <input class="input" type="number" min="0" max="999999" placeholder="例如 9999" data-ipc-input="player.set-jingli" data-ipc-arg="value">
+            </div>
+            <div class="field">
+              <label class="field-label">体力 (TiLi)</label>
+              <input class="input" type="number" min="0" max="9999" placeholder="例如 999" data-ipc-input="player.set-tili" data-ipc-arg="value">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>锁定状态</span>
+            <span class="card-subtitle">每 200ms 自动写回</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">锁定 HP
+                <span class="field-hint">低于阈值自动回满</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="player.lock-hp" data-ipc-state-key="config.lockHp">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">锁定 MP</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="player.lock-mp" data-ipc-state-key="config.lockMp">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">锁定精力</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="player.lock-jingli" data-ipc-state-key="config.lockJingLi">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">锁定体力
+                <span class="field-hint">每秒最多回写一次</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="player.lock-tili" data-ipc-state-key="config.lockTiLi">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 队友养成（team） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>队友养成</span>
+            <span class="card-subtitle">team 模块（Field / Minigame 可写，Combat 只读）</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button" data-ipc-button="team.heal-all">全员满血</button>
+              <button class="btn" type="button"
+                      data-ipc-button="team.recruit-all"
+                      data-ipc-confirm="将批量招募 DBLoad.Character 中的所有未入队角色，是否继续？">招募全部角色</button>
+            </div>
+            <div class="field">
+              <span class="field-label">锁定全员 HP
+                <span class="field-hint">每秒回写血量到满</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="team.lock-all-hp" data-ipc-state-key="config.lockAllHp">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <label class="field-label">角色 ID</label>
+              <input id="team-character-id" class="input" type="number" min="1" placeholder="例如 1001">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="team.heal-one"
+                      data-ipc-input-source="team-character-id"
+                      data-ipc-input-arg="characterId">回满指定角色</button>
+              <button class="btn" type="button"
+                      data-ipc-button="team.recruit-one"
+                      data-ipc-input-source="team-character-id"
+                      data-ipc-input-arg="characterId">招募指定角色</button>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="team.reset-team"
+                      data-ipc-extra='{"confirm":true}'
+                      data-ipc-confirm="重置队伍将清空非 leader 成员，操作前会自动备份存档，是否继续？">重置队伍</button>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ 战斗 ============ -->
+      <section class="tab-pane" data-pane="combat">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>战斗增强</span>
+            <span class="card-subtitle">通过装备效果倍率近似</span>
+          </div>
+          <div class="card-body">
+            <div class="slider-row">
+              <div class="slider-head">
+                <span class="field-label">攻击力倍率</span>
+                <span class="slider-value" data-bind="atk-multiplier">x2.0</span>
+              </div>
+              <input class="slider" type="range" min="0.1" max="10" step="0.1" value="2.0" data-target="atk-multiplier"
+                     data-ipc-slider="equipment.set-effect-mul" data-ipc-arg="multiplier" data-ipc-extra='{"effectId":"Atk"}'>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span class="field-label">防御力倍率</span>
+                <span class="slider-value" data-bind="def-multiplier">x1.5</span>
+              </div>
+              <input class="slider" type="range" min="0.1" max="10" step="0.1" value="1.5" data-target="def-multiplier"
+                     data-ipc-slider="equipment.set-effect-mul" data-ipc-arg="multiplier" data-ipc-extra='{"effectId":"Def"}'>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span class="field-label">移动速度</span>
+                <span class="slider-value" data-bind="move-speed">x1.0</span>
+              </div>
+              <input class="slider" type="range" min="0.5" max="5" step="0.1" value="1.0" data-target="move-speed"
+                     data-ipc-slider="equipment.set-effect-mul" data-ipc-arg="multiplier" data-ipc-extra='{"effectId":"Move"}'>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>战斗辅助</span>
+          </div>
+          <div class="card-body">
+            <div class="slider-row">
+              <div class="slider-info">
+                <span class="slider-label">必杀触发率</span>
+                <span class="slider-value" data-target="crit-rate">50%</span>
+              </div>
+              <input class="slider" type="range" min="0" max="1" step="0.01" value="0.5" data-target="crit-rate"
+                     data-ipc-slider="combat.set-crit-rate" data-ipc-state-key="config.critRate" data-ipc-arg="value">
+            </div>
+            <div class="slider-row">
+              <div class="slider-info">
+                <span class="slider-label">闪避触发率</span>
+                <span class="slider-value" data-target="eva-rate">0%</span>
+              </div>
+              <input class="slider" type="range" min="0" max="1" step="0.01" value="0" data-target="eva-rate"
+                     data-ipc-slider="combat.set-eva-rate" data-ipc-state-key="config.evaRate" data-ipc-arg="value">
+            </div>
+            <div class="field">
+              <span class="field-label">招式不冷却</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-no-cooldown" data-ipc-state-key="config.noCooldown">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>战斗开关</span>
+            <span class="card-subtitle">仅在战斗会话内生效</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">玩家无敌
+                <span class="field-hint">玩家阵营完全免伤</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-player-invincible" data-ipc-state-key="config.playerInvincible">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">敌方一击必杀
+                <span class="field-hint">玩家攻击伤害写满</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-enemy-one-shot" data-ipc-state-key="config.enemyOneShot">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">无限 MP</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-infinite-mp" data-ipc-state-key="config.infiniteMp">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">无冷却</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-no-cooldown" data-ipc-state-key="config.noCooldown">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">无限移动</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-infinite-move" data-ipc-state-key="config.infiniteMove">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">必定暴击</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-guaranteed-crit" data-ipc-state-key="config.guaranteedCrit">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">必定闪避</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-guaranteed-eva" data-ipc-state-key="config.guaranteedEva">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">动作零消耗</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-no-action-cost" data-ipc-state-key="config.noActionCost">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">显示战斗日志</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat.toggle-show-combat-log" data-ipc-state-key="config.showCombatLog">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 战斗 Buff（combat-buff） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>战斗 Buff</span>
+            <span class="card-subtitle">combat-buff 模块（仅战斗会话内生效）</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">免疫所有减益
+                <span class="field-hint">每帧扫描 m_buffs 移除 De* 类型</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="combat-buff.toggle-immune-all-debuff" data-ipc-state-key="config.immuneAllDebuff">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <label class="field-label">目标 Role ID</label>
+              <input id="combat-buff-role-id" class="input" type="number" min="1" placeholder="例如 1（玩家）">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="combat-buff.clear-debuffs"
+                      data-ipc-input-source="combat-buff-role-id"
+                      data-ipc-input-arg="roleId">清减益</button>
+              <button class="btn" type="button"
+                      data-ipc-button="combat-buff.clear-buffs"
+                      data-ipc-input-source="combat-buff-role-id"
+                      data-ipc-input-arg="roleId">清全部 Buff</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="combat-buff.clear-control"
+                      data-ipc-input-source="combat-buff-role-id"
+                      data-ipc-input-arg="roleId">解除控制</button>
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="combat-buff.add-all-control"
+                      data-ipc-input-source="combat-buff-role-id"
+                      data-ipc-input-arg="roleId"
+                      data-ipc-confirm="将给目标 Role 加 5 个控制状态(眩晕/沉默/恐惧/冰冻/睡眠),是否继续？">添加全控制</button>
+            </div>
+            <div class="field">
+              <label class="field-label">Buff ID</label>
+              <input id="combat-buff-buff-id" class="input" type="number" min="1" placeholder="例如 101">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="combat-buff.add-buff"
+                      data-ipc-input-source="combat-buff-role-id,combat-buff-buff-id"
+                      data-ipc-input-arg="roleId,buffId">添加 Buff（默认 1 层 / 999 回合）</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 物品 ============ -->
+      <section class="tab-pane" data-pane="items">
+
+        <!-- ============ 物品操作（inventory） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>物品操作</span>
+            <span class="card-subtitle">inventory 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label class="field-label" for="inv-give-item-id">物品 ID</label>
+              <input id="inv-give-item-id" class="input" type="number" min="0" placeholder="例如 1001">
+            </div>
+            <div class="field">
+              <label class="field-label" for="inv-give-count">数量</label>
+              <input id="inv-give-count" class="input" type="number" min="1" value="1" data-ipc-todo="inventory.give 当前只取 itemId，count 由按钮 extra 注入">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="inventory.give"
+                      data-ipc-input-source="inv-give-item-id"
+                      data-ipc-input-arg="itemId">发放</button>
+              <button class="btn" type="button"
+                      data-ipc-button="inventory.give-all"
+                      data-ipc-confirm="将给予所有可发放物品（数量较大），是否继续？">全发物品</button>
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="inventory.clear-bag"
+                      data-ipc-extra='{"confirm":true}'
+                      data-ipc-confirm="清空背包不可撤销，是否继续？">清空背包</button>
+            </div>
+            <div class="field">
+              <span class="field-label">无限使用
+                <span class="field-hint">物品消耗后自动补回</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="inventory.infinite-use-toggle" data-ipc-state-key="config.infiniteUse">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button" data-ipc-button="inventory.mark-all-collected">标记全图鉴</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 装备操作（equipment） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>装备操作</span>
+            <span class="card-subtitle">equipment 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button" data-ipc-button="equipment.wear-best">穿戴最佳</button>
+              <button class="btn" type="button"
+                      data-ipc-button="equipment.give-all-equips"
+                      data-ipc-confirm="将批量发放所有装备，是否继续？">全发装备</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="equipment.unlock-all">解锁全图鉴</button>
+              <button class="btn" type="button" data-ipc-button="equipment.refresh-effect">刷新效果</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 武学（wuxue） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>武学</span>
+            <span class="card-subtitle">wuxue 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button" data-ipc-button="wuxue.unlock-all">全部解锁</button>
+              <button class="btn" type="button" data-ipc-button="wuxue.max-learned">全部满级</button>
+              <button class="btn" type="button" data-ipc-button="wuxue.read-all-secrets">已读全秘籍</button>
+            </div>
+            <div class="field">
+              <label class="field-label" for="wuxue-equip-id">武学 ID</label>
+              <input id="wuxue-equip-id" class="input" type="number" min="0" placeholder="例如 2001">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="wuxue.equip-active"
+                      data-ipc-input-source="wuxue-equip-id"
+                      data-ipc-input-arg="wuxueId">装备主动</button>
+              <button class="btn" type="button"
+                      data-ipc-button="wuxue.equip-passive"
+                      data-ipc-input-source="wuxue-equip-id"
+                      data-ipc-input-arg="wuxueId">装备被动</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 食谱 / 锻造（recipe） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>食谱 / 锻造</span>
+            <span class="card-subtitle">recipe 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="recipe.unlock-danfang">解锁丹方</button>
+              <button class="btn" type="button" data-ipc-button="recipe.unlock-dazao">解锁锻造图</button>
+              <button class="btn" type="button" data-ipc-button="recipe.read-all-books">已读全书籍</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 经济（economy） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>经济</span>
+            <span class="card-subtitle">economy 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label class="field-label" for="econ-currency-id">货币 ID</label>
+              <input id="econ-currency-id" class="input" type="number" min="0" placeholder="例如 1（银两）">
+            </div>
+            <div class="field">
+              <label class="field-label" for="econ-currency-value">数量</label>
+              <input id="econ-currency-value" class="input" type="number" min="0" max="9999999" value="9999999">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="economy.set-currency"
+                      data-ipc-input-source="econ-currency-id,econ-currency-value"
+                      data-ipc-input-arg="currencyItemId,amount">设置</button>
+              <button class="btn" type="button" data-ipc-button="economy.claim-all-post">邮件全收</button>
+              <button class="btn" type="button"
+                      data-ipc-button="economy.add-npc-money"
+                      data-ipc-confirm="将为全部 NPC 加钱（默认每人 9999999），是否继续？">NPC 加钱</button>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ 游戏 ============ -->
+      <section class="tab-pane" data-pane="game">
+
+        <!-- ============ 时间（time） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>时间</span>
+            <span class="card-subtitle">time 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="slider-row">
+              <div class="slider-head">
+                <span class="field-label">游戏速度</span>
+                <span class="slider-value" data-bind="game-speed">x1.0</span>
+              </div>
+              <input class="slider" type="range" min="0.1" max="5" step="0.1" value="1.0" data-target="game-speed"
+                     data-ipc-todo="time 模块未实现 set-speed,游戏速度暂为 UI 占位">
+            </div>
+            <div class="field">
+              <span class="field-label">锁定时间流逝
+                <span class="field-hint">每帧把 m_gameTime 写回快照</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="time.freeze-toggle" data-ipc-state-key="config.freezeTime">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <label class="field-label" for="time-add-hours">增加小时数</label>
+              <input id="time-add-hours" class="input" type="number" min="-8760" max="8760" value="1">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="time.add-hour"
+                      data-ipc-input-source="time-add-hours"
+                      data-ipc-input-arg="hours">前进</button>
+            </div>
+            <div class="field">
+              <span class="field-label">无限体力</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="time.infinite-tili-toggle" data-ipc-state-key="config.infiniteTiLi">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">跳过行为耗时</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="time.skip-behavior-cost-toggle" data-ipc-state-key="config.skipBehaviorCost">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button" data-ipc-button="time.clear-delay-events">清空延迟事件</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 存档（save-manager） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>存档</span>
+            <span class="card-subtitle">save-manager 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-start; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="save-manager.quick-save">快速存档</button>
+              <button class="btn" type="button" data-ipc-button="save-manager.quick-backup">快速备份</button>
+            </div>
+            <div class="field">
+              <label class="field-label" for="save-fixed-name">存档名</label>
+              <input id="save-fixed-name" class="input" type="text" placeholder="例如 Cheat-Slot1">
+            </div>
+            <div class="field">
+              <label class="field-label" for="save-fixed-slot">存档槽位</label>
+              <input id="save-fixed-slot" class="input" type="number" min="1" max="20" value="1">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="save-manager.fixed-save"
+                      data-ipc-input-source="save-fixed-name,save-fixed-slot"
+                      data-ipc-input-arg="name,slot">存到固定槽</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 地图（map） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>地图</span>
+            <span class="card-subtitle">map 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button" data-ipc-button="map.unlock-all-scenes">解锁全场景</button>
+              <button class="btn" type="button" data-ipc-button="map.show-all-res">显示全资源</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="map.show-all-monsters">显示全怪物</button>
+              <button class="btn" type="button"
+                      data-ipc-button="map.open-all-treasures"
+                      data-ipc-confirm="将批量开启所有宝箱(不可撤销),是否继续？">开启全宝箱</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 商店（shop） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>商店</span>
+            <span class="card-subtitle">shop 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">无限库存
+                <span class="field-hint">购买不消耗商店余量</span>
+              </span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="shop.infinite-stock-toggle" data-ipc-state-key="config.infiniteStock">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button" data-ipc-button="shop.refresh-all">刷新全店</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 钓鱼 / 打猎(hunting) ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>钓鱼 / 打猎</span>
+            <span class="card-subtitle">hunting 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">钓鱼必中</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="hunting.fish-must-catch-toggle" data-ipc-state-key="config.fishMustCatch">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">打猎必中</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="hunting.hunt-must-hit-toggle" data-ipc-state-key="config.huntMustHit">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="hunting.unlock-fish">解锁鱼图鉴</button>
+              <button class="btn" type="button" data-ipc-button="hunting.unlock-hunt">解锁猎物图鉴</button>
+              <button class="btn" type="button" data-ipc-button="hunting.max-animal-exp">动物全满经验</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ NPC ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>NPC</span>
+            <span class="card-subtitle">npc 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button" data-ipc-button="npc.set-favo-all">全 NPC 满好感</button>
+              <button class="btn" type="button" data-ipc-button="npc.show-all-hidden">显示隐藏 NPC</button>
+            </div>
+            <div class="field">
+              <label class="field-label" for="npc-revive-id">NPC ID</label>
+              <input id="npc-revive-id" class="input" type="number" min="0" placeholder="例如 1001">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button"
+                      data-ipc-button="npc.revive"
+                      data-ipc-input-source="npc-revive-id"
+                      data-ipc-input-arg="npcId">复活</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 任务（task） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>任务</span>
+            <span class="card-subtitle">task 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="task.complete-main"
+                      data-ipc-confirm="将批量完成所有主线任务,是否继续？">完成主线</button>
+              <button class="btn" type="button"
+                      data-ipc-button="task.complete-side"
+                      data-ipc-confirm="将批量完成所有支线任务,是否继续？">完成支线</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="task.clear-failed">清失败任务</button>
+              <button class="btn" type="button" data-ipc-button="task.unlock-all-dialogs">解锁全对话</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 阵营（faction） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>阵营</span>
+            <span class="card-subtitle">faction 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-primary" type="button"
+                      data-ipc-button="faction.join-all"
+                      data-ipc-confirm="将加入所有门派,是否继续？">加入全门派</button>
+            </div>
+            <div class="field">
+              <label class="field-label">阵营 ID (campId)</label>
+              <input id="faction-camp-id" class="input" type="number" min="1" placeholder="例如 1">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="faction.join-one"
+                      data-ipc-input-source="faction-camp-id"
+                      data-ipc-input-arg="campId">加入指定门派</button>
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="faction.leave-one"
+                      data-ipc-input-source="faction-camp-id"
+                      data-ipc-input-arg="campId"
+                      data-ipc-extra='{"confirm":true}'
+                      data-ipc-confirm="退出门派可能不可逆,是否继续？">退出指定门派</button>
+            </div>
+            <div class="field">
+              <label class="field-label">门派好感 (groupFavo)</label>
+              <input id="faction-group-favo" class="input" type="number" min="0" max="100000" placeholder="例如 30000">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button"
+                      data-ipc-button="faction.change-group-favo"
+                      data-ipc-input-source="faction-camp-id,faction-group-favo"
+                      data-ipc-input-arg="campId,groupFavo">设置门派好感</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 成就（achievement） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>成就</span>
+            <span class="card-subtitle">achievement 模块</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="achievement.unlock-all-achieve"
+                      data-ipc-extra='{"confirm":true}'
+                      data-ipc-confirm="解锁全成就不可撤销(会触发 Steam 同步),是否继续？">解锁全成就</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="achievement.collect-items">全物品图鉴</button>
+              <button class="btn" type="button" data-ipc-button="achievement.collect-props">全道具图鉴</button>
+              <button class="btn" type="button" data-ipc-button="achievement.collect-mats">全材料图鉴</button>
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button" data-ipc-button="achievement.collect-fish-hunt">全鱼猎图鉴</button>
+              <button class="btn" type="button" data-ipc-button="achievement.read-all-books">已读全书籍</button>
+              <button class="btn" type="button" data-ipc-button="achievement.unlock-guides">解锁全攻略</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============ 小游戏（minigame） ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>小游戏</span>
+            <span class="card-subtitle">minigame 模块（仅小游戏会话内生效）</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <span class="field-label">炼丹最高品质</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-liandan-best-quality" data-ipc-state-key="config.lianDanBestQuality">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">锻造最高品质</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-dazao-best-quality" data-ipc-state-key="config.daZaoBestQuality">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">吃东西不消耗</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-eat-no-cost" data-ipc-state-key="config.eatNoCost">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">修炼直接完成</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-xiulian-finish" data-ipc-state-key="config.xiuLianFinish">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">棋类自动胜利</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-chess-auto-win" data-ipc-state-key="config.chessAutoWin">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">钓鱼 / 打猎最大奖励</span>
+              <label class="toggle">
+                <input type="checkbox" data-ipc-toggle="minigame.toggle-fish-hunt-max-reward" data-ipc-state-key="config.fishHuntMaxReward">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ 关于 ============ -->
+      <section class="tab-pane" data-pane="about">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>系统信息</span>
+          </div>
+          <div class="card-body">
+            <div class="stat-row"><span class="stat-key">应用名称</span><span class="stat-val">JinguCheat.Overlay</span></div>
+            <div class="stat-row"><span class="stat-key">版本</span><span class="stat-val accent">v1.0.0</span></div>
+            <div class="stat-row"><span class="stat-key">渲染管线</span><span class="stat-val">D3D11 + CefSharp.OffScreen</span></div>
+            <div class="stat-row"><span class="stat-key">当前帧率</span><span class="stat-val success" id="stat-fps">— fps</span></div>
+            <div class="stat-row"><span class="stat-key">运行时长</span><span class="stat-val" id="stat-uptime">00:00:00</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>快捷键</span>
+          </div>
+          <div class="card-body">
+            <div class="stat-row"><span class="stat-key">显示 / 隐藏</span><span class="stat-val"><span class="status-kbd">Home</span></span></div>
+            <div class="stat-row"><span class="stat-key">移动窗口</span><span class="stat-val">拖动标题栏</span></div>
+          </div>
+        </div>
+
+        <!-- ============ 开发者工具 ============ -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title"><span class="card-title-dot"></span>开发者工具</span>
+            <span class="card-subtitle">gm-console / reflection-console（仅供调试，慎用）</span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn" type="button" data-ipc-button="gm-console.open-gm-window"
+                      data-ipc-confirm="将打开游戏自带 GM 控制台,是否继续？">打开 GM 控制台</button>
+            </div>
+            <div class="field">
+              <label class="field-label">反射路径 (path)</label>
+              <input id="refl-console-path" class="input" type="text"
+                     placeholder="例如 SaveData.Instance.m_money">
+            </div>
+            <div class="field">
+              <label class="field-label">写入值 (value)</label>
+              <input id="refl-console-value" class="input" type="text"
+                     placeholder="留空表示仅读取">
+            </div>
+            <div class="field" style="justify-content: flex-end; gap: 8px;">
+              <button class="btn" type="button"
+                      data-ipc-button="reflection-console.read"
+                      data-ipc-input-source="refl-console-path"
+                      data-ipc-input-arg="path">读取</button>
+              <button class="btn btn-danger" type="button"
+                      data-ipc-button="reflection-console.write"
+                      data-ipc-input-source="refl-console-path,refl-console-value"
+                      data-ipc-input-arg="path,value"
+                      data-ipc-confirm="反射写入会直接修改游戏运行期对象,可能导致崩溃,是否继续？">写入</button>
+              <button class="btn" type="button"
+                      data-ipc-button="reflection-console.dump"
+                      data-ipc-input-source="refl-console-path"
+                      data-ipc-input-arg="path">Dump</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 底部 批量进度条（被 .window 的 overflow:hidden 裁剪保留圆角） -->
+    <div id="batch-progress" class="batch-progress hidden" role="status">
+      <div class="batch-info">
+        <span class="batch-name"></span>
+        <span class="batch-text"></span>
+      </div>
+      <div class="batch-bar">
+        <div class="batch-fill"></div>
+      </div>
+      <button type="button" class="batch-cancel">取消</button>
+    </div>
+
+  </section>
+
+</div>
+</body>
+</html>

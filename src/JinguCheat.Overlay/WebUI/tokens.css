@@ -1,0 +1,192 @@
+/* ============================================================
+ * JinguCheat Overlay — Design Tokens
+ *
+ * 直接镜像 TRICKER (packages/tokens/tokens.css) 的子集，保持
+ * 视觉与 TrickerPreview 一致。后续微调请先动这里再回流到 Overlay.css。
+ * ============================================================ */
+:root {
+  /* ---- Surfaces ---- */
+  --color-bg:        #0A0A0C;
+  --color-card:      #17171C;
+  --color-layer:     #1D1C23;
+  --color-elevated:  #22212A;
+
+  /* ---- Buttons ---- */
+  --color-button:           #1D1C23;
+  --color-button-hover:     #24242C;
+  --color-button-active:    #1A1A20;
+  --color-button-disabled:  #141419;
+
+  /* ---- Borders ---- */
+  --border-width: 1px;
+  --color-border:           #25232A;
+  --color-border-hover:     rgba(255, 255, 255, 0.10);
+  --color-border-disabled:  rgba(255, 255, 255, 0.06);
+
+  /* ---- Text ---- */
+  --color-text-primary:    #FFFFFF;
+  --color-text-secondary:  #B3B3BD;
+  --color-text-muted:      #A1A1AA;
+  --color-text-disabled:   rgba(255, 255, 255, 0.46);
+
+  /* ---- Brand: 主紫色 ---- */
+  --color-primary:                 #9147FF;
+  --color-primary-hover:           #985FFF;
+  --color-primary-active:          #7A3FE6;
+  --color-primary-border:          rgba(189, 165, 252, 0.42);
+  --color-primary-border-hover:    rgba(210, 190, 255, 0.58);
+  --color-primary-border-active:   rgba(159, 99, 255, 0.72);
+  --color-primary-surface:         rgba(143, 85, 255, 0.16);
+  --color-primary-surface-hover:   rgba(143, 85, 255, 0.22);
+  --color-primary-surface-active:  rgba(143, 85, 255, 0.28);
+
+  /* ---- Semantic ---- */
+  --color-success: #2BC84F;
+  --color-info:    #2A7BFB;
+  --color-warning: #F3980B;
+  --color-error:   #EF413F;
+  --color-success-surface: rgba(43, 200, 79, 0.10);
+  --color-success-border:  rgba(43, 200, 79, 0.20);
+  --color-info-surface:    rgba(42, 123, 251, 0.10);
+  --color-info-border:     rgba(42, 123, 251, 0.20);
+  --color-warning-surface: rgba(245, 158, 11, 0.10);
+  --color-warning-border:  rgba(245, 158, 11, 0.20);
+  --color-error-surface:   rgba(239, 65, 63, 0.10);
+  --color-error-border:    rgba(239, 65, 63, 0.20);
+
+  --color-selected-surface: #22212A;
+  --color-selected-border:  rgba(255, 255, 255, 0.10);
+
+  /* ---- Glass surfaces ---- */
+  --glass-bg:           rgba(23, 23, 28, 0.72);
+  --glass-bg-strong:    rgba(29, 28, 35, 0.82);
+  --glass-border:       rgba(255, 255, 255, 0.08);
+  --glass-border-strong:rgba(255, 255, 255, 0.12);
+  --glass-shadow:       0 18px 48px rgba(0, 0, 0, 0.36);
+
+  /* ---- Shadow / Elevation ---- */
+  --shadow-subtle:        0 8px 24px rgba(0, 0, 0, 0.22);
+  --shadow-primary:       0 2px 8px rgba(143, 85, 255, 0.18);
+  --shadow-inset-pressed: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+
+  /* ---- Backdrop ---- */
+  --overlay-backdrop: rgba(0, 0, 0, 0.65);
+
+  /* ---- State opacities ---- */
+  --state-hover-opacity:  0.08;
+  --state-active-opacity: 0.16;
+
+  /* ---- Typography ---- */
+  --font-family: "Noto Sans SC", "Noto Sans", "Microsoft YaHei UI",
+                 "PingFang SC", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono:   "SF Mono", "JetBrains Mono", Consolas, monospace;
+
+  --text-h1: 22px;   --line-h1: 30px;
+  --text-h2: 18px;   --line-h2: 24px;
+  --text-h3: 15px;   --line-h3: 20px;
+  --text-body: 13px; --line-body: 18px;
+  --text-small: 13px;--line-small: 17px;
+  --text-tiny: 12px; --line-tiny: 16px;
+
+  --weight-regular:   400;
+  --weight-medium:    500;
+  --weight-semibold:  600;
+  --weight-bold:      700;
+
+  /* ---- Spacing ---- */
+  --space-1:   4px;
+  --space-1-5: 6px;
+  --space-2:   8px;
+  --space-2-5: 10px;
+  --space-3:   12px;
+  --space-3-5: 14px;
+  --space-4:   16px;
+  --space-5:   20px;
+  --space-6:   24px;
+  --space-7:   32px;
+
+  /* ---- Radius ---- */
+  --radius-xs:   6px;
+  --radius-sm:   8px;
+  --radius-md:   12px;
+  --radius-lg:   16px;
+  --radius-xl:   20px;
+  --radius-pill: 999px;
+
+  /* ---- Control sizes ---- */
+  --control-height-sm: 28px;
+  --control-height-md: 32px;
+  --control-height-lg: 36px;
+
+  /* ---- Motion ---- */
+  --duration-fast:   120ms;
+  --duration-normal: 180ms;
+  --ease-standard:   cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ============================================================
+ * 主题预设：覆盖 --color-primary 全家桶
+ *   切换由 Overlay.js applyTheme() 给 <html> 加 data-theme 实现
+ *   表面色派生：surface = primary @ alpha 0.16/0.22/0.28
+ *               border  = primary @ alpha 0.42/0.58/0.72
+ * ============================================================ */
+html[data-theme="violet"] {
+  --color-primary:                 #9147FF;
+  --color-primary-hover:           #985FFF;
+  --color-primary-active:          #7A3FE6;
+  --color-primary-border:          rgba(189, 165, 252, 0.42);
+  --color-primary-border-hover:    rgba(210, 190, 255, 0.58);
+  --color-primary-border-active:   rgba(159, 99, 255, 0.72);
+  --color-primary-surface:         rgba(143, 85, 255, 0.16);
+  --color-primary-surface-hover:   rgba(143, 85, 255, 0.22);
+  --color-primary-surface-active:  rgba(143, 85, 255, 0.28);
+  --shadow-primary:                0 2px 8px rgba(143, 85, 255, 0.18);
+}
+html[data-theme="teal"] {
+  --color-primary:                 #3A8E7E;
+  --color-primary-hover:           #46A08F;
+  --color-primary-active:          #2F7568;
+  --color-primary-border:          rgba(120, 190, 175, 0.42);
+  --color-primary-border-hover:    rgba(150, 210, 195, 0.58);
+  --color-primary-border-active:   rgba(70, 160, 143, 0.72);
+  --color-primary-surface:         rgba(58, 142, 126, 0.16);
+  --color-primary-surface-hover:   rgba(58, 142, 126, 0.22);
+  --color-primary-surface-active:  rgba(58, 142, 126, 0.28);
+  --shadow-primary:                0 2px 8px rgba(58, 142, 126, 0.22);
+}
+html[data-theme="amber"] {
+  --color-primary:                 #C0894A;
+  --color-primary-hover:           #D29A5C;
+  --color-primary-active:          #A8763D;
+  --color-primary-border:          rgba(220, 180, 130, 0.42);
+  --color-primary-border-hover:    rgba(232, 198, 158, 0.58);
+  --color-primary-border-active:   rgba(180, 132, 80, 0.72);
+  --color-primary-surface:         rgba(192, 137, 74, 0.16);
+  --color-primary-surface-hover:   rgba(192, 137, 74, 0.22);
+  --color-primary-surface-active:  rgba(192, 137, 74, 0.28);
+  --shadow-primary:                0 2px 8px rgba(192, 137, 74, 0.22);
+}
+html[data-theme="rose"] {
+  --color-primary:                 #C45A53;
+  --color-primary-hover:           #D46E66;
+  --color-primary-active:          #A4453E;
+  --color-primary-border:          rgba(220, 150, 142, 0.42);
+  --color-primary-border-hover:    rgba(232, 172, 165, 0.58);
+  --color-primary-border-active:   rgba(180, 92, 84, 0.72);
+  --color-primary-surface:         rgba(196, 90, 83, 0.16);
+  --color-primary-surface-hover:   rgba(196, 90, 83, 0.22);
+  --color-primary-surface-active:  rgba(196, 90, 83, 0.28);
+  --shadow-primary:                0 2px 8px rgba(196, 90, 83, 0.22);
+}
+html[data-theme="azure"] {
+  --color-primary:                 #5C7C9A;
+  --color-primary-hover:           #6F8FAE;
+  --color-primary-active:          #4D6884;
+  --color-primary-border:          rgba(160, 195, 220, 0.42);
+  --color-primary-border-hover:    rgba(180, 210, 232, 0.58);
+  --color-primary-border-active:   rgba(120, 165, 200, 0.72);
+  --color-primary-surface:         rgba(92, 124, 154, 0.16);
+  --color-primary-surface-hover:   rgba(92, 124, 154, 0.22);
+  --color-primary-surface-active:  rgba(92, 124, 154, 0.28);
+  --shadow-primary:                0 2px 8px rgba(92, 124, 154, 0.22);
+}

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tricker UI 预览</title>
+<!--
+  说明：
+    本预览页使用 TRICKER-main 的 packages/tokens/tokens.css + apps/desktop/src/globals.css
+    + 几个关键组件 CSS 直接拼装出来。所有视觉源都是相对路径（../../TRICKER-main/...）。
+    用浏览器打开 index.html 即可看到 TRICKER 完整设计语言：底色、卡片、按钮、输入、
+    弹窗、Hover Pill 导航、Badge、列表行等。
+-->
+<link rel="stylesheet" href="../../TRICKER-main/packages/tokens/tokens.css" />
+<link rel="stylesheet" href="../../TRICKER-main/apps/desktop/src/globals.css" />
+<!-- 几个常用组件 CSS（仅静态部分，不依赖 React）-->
+<link rel="stylesheet" href="../../TRICKER-main/apps/desktop/src/components/Sidebar.css" />
+<link rel="stylesheet" href="../../TRICKER-main/apps/desktop/src/components/MessageDialog.css" />
+<link rel="stylesheet" href="../../TRICKER-main/apps/desktop/src/components/PrimaryButton.css" />
+
+<style>
+  /* 覆盖 globals.css 的 overflow:hidden — 预览页需要可滚动 */
+  html, body, #root {
+    overflow: auto !important;
+    height: auto !important;
+    min-height: 100vh;
+  }
+  body { padding: 24px; gap: 16px; display: flex; flex-direction: column; }
+  .preview-section { margin-bottom: 32px; }
+  .preview-section h2 {
+    font-size: var(--text-h2);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    margin: 0 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .preview-section .desc {
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+    margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .swatch {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-card);
+    min-width: 140px;
+  }
+  .swatch .chip {
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+  }
+  .swatch .name { font-size: var(--text-tiny); color: var(--color-text-secondary); }
+  .swatch .value { font-family: ui-monospace, Consolas, monospace; font-size: var(--text-tiny); color: var(--color-text-muted); }
+
+  /* 一个独立窗口 demo */
+  .floating-window {
+    width: 720px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--glass-shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .fw-titlebar {
+    height: 52px;
+    padding: 0 16px 0 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-card);
+  }
+  .fw-title-left { display: flex; align-items: center; gap: 12px; }
+  .fw-indicator { width: 4px; height: 22px; border-radius: 4px; background: var(--color-primary); }
+  .fw-title { font-size: var(--text-h2); font-weight: var(--weight-semibold); }
+  .fw-subtitle { font-size: var(--text-tiny); color: var(--color-text-muted); margin-top: 2px; }
+  .fw-tabs {
+    display: flex; gap: 4px;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+  .fw-content { padding: 20px; display: flex; flex-direction: column; gap: 12px; background: var(--color-bg); }
+
+  .field-row {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 32px;
+  }
+
+  .modal-stage {
+    position: relative;
+    height: 360px;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    background: rgba(0,0,0,0.2);
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== 0. 标题 ===== -->
+  <h1 class="h1" style="margin:0">Tricker UI 视觉参考</h1>
+  <p class="caption" style="margin:0">直接用 TRICKER-main 的 tokens / globals / 组件 CSS 渲染 — 视觉与项目本体一致</p>
+
+  <!-- ===== 1. 颜色 ===== -->
+  <section class="preview-section">
+    <h2>1. 颜色</h2>
+    <div class="desc">底色、表面层、文字、主色、语义色</div>
+    <div class="row">
+      <div class="swatch"><div class="chip" style="background:var(--color-bg)"></div><div class="name">--color-bg</div><div class="value">#0A0A0C</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-card)"></div><div class="name">--color-card</div><div class="value">#17171C</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-layer)"></div><div class="name">--color-layer</div><div class="value">#1D1C23</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-elevated)"></div><div class="name">--color-elevated</div><div class="value">#22212A</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-button)"></div><div class="name">--color-button</div><div class="value">#1D1C23</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-primary)"></div><div class="name">--color-primary</div><div class="value">#9147FF</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-success)"></div><div class="name">--color-success</div><div class="value">#2BC84F</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-info)"></div><div class="name">--color-info</div><div class="value">#2A7BFB</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-warning)"></div><div class="name">--color-warning</div><div class="value">#F3980B</div></div>
+      <div class="swatch"><div class="chip" style="background:var(--color-error)"></div><div class="name">--color-error</div><div class="value">#EF413F</div></div>
+    </div>
+  </section>
+
+  <!-- ===== 2. 字体 ===== -->
+  <section class="preview-section">
+    <h2>2. 字号阶梯</h2>
+    <div class="desc">font-family: Noto Sans SC + Noto Sans + system-ui</div>
+    <div class="col">
+      <div style="font-size:var(--text-hero); line-height:var(--line-hero); font-weight:var(--weight-extrabold)">Hero 54 / 56</div>
+      <div style="font-size:var(--text-display); line-height:var(--line-display); font-weight:var(--weight-bold)">Display 28 / 36</div>
+      <div class="h1">H1 22 / 30</div>
+      <div class="h2">H2 18 / 24</div>
+      <div class="h3">H3 15 / 20</div>
+      <div class="body">Body 13 / 18</div>
+      <div class="caption">Caption 13 — Muted</div>
+      <div style="font-size:var(--text-tiny); color:var(--color-text-secondary)">Tiny 12 / 16</div>
+    </div>
+  </section>
+
+  <!-- ===== 3. 按钮 ===== -->
+  <section class="preview-section">
+    <h2>3. 按钮</h2>
+    <div class="row">
+      <button class="btn">默认按钮</button>
+      <button class="btn btn-primary">主按钮</button>
+      <button class="btn btn-primary" disabled>主按钮（禁用）</button>
+      <button class="icon-btn" title="icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      <button class="primary-button">
+        <span class="primary-button-hover-bg"></span>
+        <span class="primary-button-content">动效主按钮</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===== 4. 输入控件 ===== -->
+  <section class="preview-section">
+    <h2>4. 输入控件</h2>
+    <div class="row">
+      <input class="input" placeholder="placeholder" />
+      <input class="input" value="hello world" />
+      <select class="select">
+        <option>选项 A</option><option>选项 B</option>
+      </select>
+      <input class="input" disabled placeholder="禁用态" />
+    </div>
+    <textarea class="textarea" style="margin-top:12px; width: 480px" placeholder="多行文本..."></textarea>
+  </section>
+
+  <!-- ===== 5. 卡片 / glass ===== -->
+  <section class="preview-section">
+    <h2>5. 卡片 / 玻璃面板</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin:0 0 8px">.card</h3>
+        <p class="caption" style="margin:0">实色卡片：<code>--color-card</code> + 边框 + 圆角</p>
+      </div>
+      <div class="card glass">
+        <h3 style="margin:0 0 8px">.card.glass</h3>
+        <p class="caption" style="margin:0">玻璃质感：blur(18px) + 半透明</p>
+      </div>
+      <div class="card glass-strong">
+        <h3 style="margin:0 0 8px">.glass-strong</h3>
+        <p class="caption" style="margin:0">强玻璃：blur(24px) + saturate(160%)</p>
+      </div>
+      <div class="card">
+        <div class="list-item">列表行 1</div>
+        <div class="list-item selected">列表行 2（selected）</div>
+        <div class="list-item">列表行 3</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 6. Hover Pill 导航 ===== -->
+  <section class="preview-section">
+    <h2>6. 导航 / Tabs（hover pill）</h2>
+    <div class="hover-pill-nav" style="display:flex; gap: 4px; padding: 8px; background: var(--color-card); border:1px solid var(--color-border); border-radius: var(--radius-md); width: max-content;">
+      <button class="nav-item active hover-pill-nav__item">
+        <span class="hover-pill-nav__label">首页</span>
+      </button>
+      <button class="nav-item hover-pill-nav__item">
+        <span class="hover-pill-nav__label">触发器</span>
+      </button>
+      <button class="nav-item hover-pill-nav__item">
+        <span class="hover-pill-nav__label">监控</span>
+      </button>
+      <button class="nav-item hover-pill-nav__item">
+        <span class="hover-pill-nav__label">设置</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===== 7. Badge ===== -->
+  <section class="preview-section">
+    <h2>7. Badge</h2>
+    <div class="row">
+      <span class="badge">默认</span>
+      <span class="badge badge-primary">主色</span>
+      <span class="badge" style="color: var(--color-success); background: var(--color-success-surface); border-color: var(--color-success-border);">成功</span>
+      <span class="badge" style="color: var(--color-warning); background: var(--color-warning-surface); border-color: var(--color-warning-border);">警告</span>
+      <span class="badge" style="color: var(--color-error); background: var(--color-error-surface); border-color: var(--color-error-border);">错误</span>
+      <span class="badge" style="color: var(--color-info); background: var(--color-info-surface); border-color: var(--color-info-border);">信息</span>
+    </div>
+  </section>
+
+  <!-- ===== 8. Sidebar 表单（来自 Sidebar.css）===== -->
+  <section class="preview-section">
+    <h2>8. Sidebar 表单（Sidebar.css 原汁原味）</h2>
+    <aside class="sidebar">
+      <div class="panel">
+        <div class="panel-title">
+          <span class="title-indicator"></span>
+          直播间设置
+        </div>
+
+        <div class="form-group">
+          <label>平台</label>
+          <div class="platform-buttons">
+            <button class="btn-platform active bilibili">B 站</button>
+            <button class="btn-platform">抖音</button>
+            <button class="btn-platform">快手</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>房间号</label>
+          <input class="input-field" placeholder="例如 100100" />
+        </div>
+
+        <div class="form-group">
+          <div class="cookie-header">
+            <label>Cookie</label>
+            <button class="btn-qr-login">扫码登录</button>
+          </div>
+          <textarea class="input-field textarea-cookie" placeholder="粘贴 Cookie..."></textarea>
+        </div>
+
+        <div class="actions">
+          <button class="btn-action start">启动</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ===== 9. 浮动窗口 demo（拿来对照我们要做的样式） ===== -->
+  <section class="preview-section">
+    <h2>9. 浮动窗口 demo</h2>
+    <div class="desc">用 tokens 直接拼出一个 Tricker 风格的浮窗，对应我们 JinguCheat panel</div>
+    <div class="floating-window">
+      <div class="fw-titlebar">
+        <div class="fw-title-left">
+          <span class="fw-indicator"></span>
+          <div>
+            <div class="fw-title">Tricker</div>
+            <div class="fw-subtitle">overlay reference</div>
+          </div>
+        </div>
+        <div class="row" style="gap:4px">
+          <button class="icon-btn" title="minimize">—</button>
+          <button class="icon-btn" title="close">×</button>
+        </div>
+      </div>
+      <div class="fw-tabs">
+        <button class="nav-item active" style="height:32px">概览</button>
+        <button class="nav-item" style="height:32px">触发器</button>
+        <button class="nav-item" style="height:32px">监控</button>
+        <button class="nav-item" style="height:32px">设置</button>
+      </div>
+      <div class="fw-content">
+        <div class="card">
+          <h3 style="margin:0 0 8px; font-size: var(--text-h3); font-weight: var(--weight-semibold)">基础属性</h3>
+          <div class="field-row"><span style="color:var(--color-text-secondary)">生命值上限</span><input class="input" value="9999" style="width:120px; text-align:right" /></div>
+          <div class="field-row"><span style="color:var(--color-text-secondary)">内力值上限</span><input class="input" value="9999" style="width:120px; text-align:right" /></div>
+          <div class="field-row"><span style="color:var(--color-text-secondary)">体力值上限</span><input class="input" value="999"  style="width:120px; text-align:right" /></div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px; font-size: var(--text-h3); font-weight: var(--weight-semibold)">状态加成</h3>
+          <div class="field-row"><span>无敌模式</span><span class="badge">关闭</span></div>
+          <div class="field-row"><span>无视消耗</span><span class="badge badge-primary">开启</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 10. 模态对话框 demo ===== -->
+  <section class="preview-section">
+    <h2>10. 模态对话框（MessageDialog.css）</h2>
+    <div class="modal-stage">
+      <div class="dialog-overlay" style="position:absolute">
+        <div class="dialog-content">
+          <div class="dialog-header">
+            <div class="dialog-title-group">
+              <span class="dialog-icon info">ⓘ</span>
+              <span class="dialog-title">提示</span>
+            </div>
+            <button class="dialog-close">×</button>
+          </div>
+          <div class="dialog-body">
+            <p class="dialog-message">这是一段对话框正文。Tricker 用 glass-strong + 圆角 16 + 顶部图标 + 大间距。</p>
+          </div>
+          <div class="dialog-footer">
+            <button class="btn-confirm info">知道了</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>

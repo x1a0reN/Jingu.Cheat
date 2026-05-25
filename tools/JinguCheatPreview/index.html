@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JinguCheat 预览</title>
+<style>
+  /* 预览页本身 = 一张"模拟游戏画面" 的暗色画布 + iframe 包住真实 Overlay.html */
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: #e6e6ec;
+    /* 模拟游戏画面：深色山水渐变 + 噪点感 */
+    background:
+      radial-gradient(ellipse at 30% 20%, #2c3a4d 0%, transparent 60%),
+      radial-gradient(ellipse at 70% 80%, #3b2a3a 0%, transparent 55%),
+      linear-gradient(135deg, #0e1118 0%, #131722 50%, #161221 100%);
+  }
+
+  /* 工具栏：刷新 + 切背景 + 切尺寸 */
+  .toolbar {
+    position: fixed; top: 12px; left: 12px;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(12px);
+    color: #d6d6dc;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 12px;
+    display: flex; gap: 10px; align-items: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.32);
+  }
+  .toolbar button {
+    background: #2a2a32; color: #fff; border: 1px solid #3a3a42;
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font: inherit;
+    transition: background 120ms ease;
+  }
+  .toolbar button:hover { background: #3a3a42; }
+  .toolbar .label { opacity: 0.62; margin-right: 4px; }
+  .toolbar .sep { width: 1px; height: 14px; background: rgba(255,255,255,0.12); margin: 0 4px; }
+
+  /* iframe：透明底，让 Overlay 的玻璃质感叠在我们的画布上 */
+  iframe {
+    border: 0;
+    width: 100vw; height: 100vh;
+    background: transparent;
+    display: block;
+  }
+
+  /* 三种背景模式，对照玻璃面板效果 */
+  body.bg-light {
+    background: linear-gradient(135deg, #d4d8df 0%, #b8bdc7 50%, #a4abb6 100%);
+  }
+  body.bg-game {
+    background:
+      radial-gradient(ellipse at 30% 20%, #2c3a4d 0%, transparent 60%),
+      radial-gradient(ellipse at 70% 80%, #3b2a3a 0%, transparent 55%),
+      linear-gradient(135deg, #0e1118 0%, #131722 50%, #161221 100%);
+  }
+  body.bg-pure-black {
+    background: #000;
+  }
+</style>
+</head>
+<body class="bg-game">
+
+  <div class="toolbar">
+    <span class="label">JinguCheat 预览</span>
+    <button onclick="document.getElementById('overlay').contentWindow.location.reload()">刷新</button>
+    <span class="sep"></span>
+    <span class="label">背景</span>
+    <button onclick="document.body.className='bg-game'">游戏</button>
+    <button onclick="document.body.className='bg-light'">浅色</button>
+    <button onclick="document.body.className='bg-pure-black'">纯黑</button>
+    <span class="sep"></span>
+    <span class="label">改 .css/.html/.js → 点刷新</span>
+  </div>
+
+  <!--
+    iframe 直接引用游戏侧 WebUI 源文件。
+    任何对 src/JinguCheat.Overlay/WebUI/*.{css,html,js} 的修改，
+    点工具栏"刷新"立即可见，不需要重 build / 进游戏。
+  -->
+  <iframe id="overlay"
+          src="../../src/JinguCheat.Overlay/WebUI/Overlay.html"
+          allowtransparency="true"></iframe>
+
+</body>
+</html>
