@@ -16,9 +16,11 @@ namespace JinguCheat.Overlay.Core
     /// </summary>
     public class FrameRateLimiter
     {
-        // R9.4 / R5.4：Web 渲染帧率上限 30fps，间隔 33.33ms。
-        // 之前误写成 16.67（60fps）导致间隔 < 33.33 也允许更新，与需求不一致。
-        public const double MinFrameIntervalMs = 33.33;
+        // 16.67ms 间隔 = 60fps。这是 CefSharp 126 / CEF 内核对离屏渲染的硬上限,
+        // BrowserSettings.WindowlessFrameRate 与 IBrowserHost.WindowlessFrameRate 都不能突破。
+        // 游戏侧帧拷贝节奏与 web 端实际帧率对齐,避免主线程空转或漏帧。
+        // 想要更高刷新率必须切换渲染管线（如 D3D11 直接命令缓冲），不在本期范围。
+        public const double MinFrameIntervalMs = 16.67;
 
         private double _lastUpdateTimeMs = -MinFrameIntervalMs; // 首帧立即允许
 

@@ -1,35 +1,39 @@
 using System;
 using System.IO;
-using System.IO.MemoryMappedFiles;
 using System.Threading;
+using JinguCheat.Overlay.Rendering;
 
 namespace JinguCheat.Overlay.Cheat.Ipc
 {
     /// <summary>
     /// CheatControlBlock 共享段的拥有者。负责创建 / 打开命名共享内存、
-    /// 首次分配时写入 <see cref="CheatControlHeader"/> 与三个 <see cref="RingHeader"/>，
-    /// 并对外暴露 <see cref="MemoryMappedViewAccessor"/> 供 RingBufferReader/Writer 使用。
+    /// 首次分配时写入 <c>CheatControlHeader</c> 与三个 <c>RingHeader</c>，
+    /// 并对外暴露原始指针供 RingBufferReader/Writer 使用。
     /// 详见 design.md §9.1 / §9.2。
     /// </summary>
     /// <remarks>
-    /// 设计要点：
+    /// 实现说明（Unity China strip 兼容）：
+    /// 原始版本基于 <c>System.IO.MemoryMappedFiles.MemoryMappedFile</c>；该类型在 Unity China
+    /// 精简 mscorlib 中可加载，但其字段 <c>SafeMemoryMappedFileHandle</c> 被 strip，导致任何
+    /// 持有 <c>MemoryMappedFile</c> 字段的类型加载会触发 TypeLoadException。
+    /// 现改用 <see cref="Win32SharedMemory"/>（纯 P/Invoke 的 <c>CreateFileMappingW</c> +
+    /// <c>MapViewOfFile</c>）：完全绕过 <c>SafeHandle</c> 体系，只暴露 <see cref="IntPtr"/> 指针。
+    /// 上层 RingBuffer 走指针路径直接 memcpy。
+    ///
+    /// 设计要点不变：
     /// 1. 同一台机器上 Overlay 进程与游戏内 plugin 共享同一段（命名为
-    ///    <see cref="CheatControlConstants.SegmentName"/>），通过 <see cref="MemoryMappedFile.CreateOrOpen(string,long)"/>
-    ///    自动选择创建或附着。
+    ///    <see cref="CheatControlConstants.SegmentName"/>）。
     /// 2. 初始化语义采用"首启者建表"：构造时读取 magic，若不等于
-    ///    <see cref="CheatControlConstants.Magic"/> 则视为冷启动，写入完整头部 + 三个 ring header；
-    ///    若已等于 magic，说明先到的进程已经初始化好，本进程只附着。这避免了双进程同时
-    ///    清零 ring 中正在传输的帧。
-    /// 3. magic 校验失败 / 版本不匹配会抛 <see cref="InvalidOperationException"/>，由
-    ///    CheatManager 统一捕获并通过 toast 反馈，不阻塞插件其他子系统。
+    ///    <see cref="CheatControlConstants.Magic"/> 则视为冷启动，写入完整头部 + 三个 ring header。
+    /// 3. magic 校验失败 / 版本不匹配会抛 <see cref="InvalidOperationException"/>。
     /// </remarks>
-    public sealed class CheatSharedSegment : IDisposable
+    public sealed unsafe class CheatSharedSegment : IDisposable
     {
-        private readonly MemoryMappedFile _mmf;
-        private readonly MemoryMappedViewAccessor _accessor;
+        private readonly Win32SharedMemory _shared;
         private readonly bool _ownsCreation;
         private readonly string _segmentName;
         private readonly long _capacity;
+        private readonly byte* _basePtr;
         private int _disposed; // Interlocked
 
         /// <summary>共享段命名（用于诊断 / 日志）。</summary>
@@ -41,8 +45,8 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         /// <summary>本进程是首启者并完成了初始化（仅供测试 / 诊断使用）。</summary>
         public bool OwnsCreation => _ownsCreation;
 
-        /// <summary>对外暴露的视图访问器（RingBufferReader/Writer 内部使用）。</summary>
-        public MemoryMappedViewAccessor Accessor => _accessor;
+        /// <summary>共享段视图的起始指针（offset 0）。供 RingBufferReader/Writer 等下层使用。</summary>
+        public IntPtr ViewPointer => new IntPtr(_basePtr);
 
         /// <summary>
         /// 创建或附着到默认命名共享段（<see cref="CheatControlConstants.SegmentName"/>）。
@@ -70,19 +74,22 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             _segmentName = segmentName;
             _capacity = capacity;
 
-            // CreateOrOpen 在 net472 下：若同名段已存在则附着（容量参数被忽略），
-            // 否则按指定容量分配清零页（OS 层面）。
+            // Win32SharedMemory.CreateOrOpen 同名段已存在则附着,否则按指定容量分配清零页（OS 层面）。
             try
             {
-                _mmf = MemoryMappedFile.CreateOrOpen(segmentName, capacity);
+                _shared = Win32SharedMemory.CreateOrOpen(segmentName, capacity);
             }
-            catch (IOException ex)
+            catch (Exception ex)
             {
                 throw new InvalidOperationException(
                     "无法创建或打开共享段 " + segmentName + "：" + ex.Message, ex);
             }
 
-            _accessor = _mmf.CreateViewAccessor(0, capacity, MemoryMappedFileAccess.ReadWrite);
+            _basePtr = (byte*)_shared.ViewPointer.ToPointer();
+            if (_basePtr == null)
+            {
+                throw new InvalidOperationException("共享段 " + segmentName + " 视图指针为空。");
+            }
 
             _ownsCreation = InitializeIfNeeded();
         }
@@ -93,7 +100,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         /// <returns>true 表示本进程是首启者并完成了初始化。</returns>
         private bool InitializeIfNeeded()
         {
-            uint existingMagic = _accessor.ReadUInt32(CheatControlConstants.Offset_Magic);
+            uint existingMagic = ReadUInt32At(CheatControlConstants.Offset_Magic);
 
             if (existingMagic == 0)
             {
@@ -110,7 +117,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
                     "（疑似与其他进程使用了同名段）。");
             }
 
-            uint version = _accessor.ReadUInt32(CheatControlConstants.Offset_Version);
+            uint version = ReadUInt32At(CheatControlConstants.Offset_Version);
             if (version != CheatControlConstants.Version)
             {
                 throw new InvalidOperationException(
@@ -129,110 +136,93 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         private void WriteInitialHeader()
         {
             // 1) totalSize / 三个 ring 的 offset & size
-            _accessor.Write(CheatControlConstants.Offset_TotalSize, (uint)CheatControlConstants.TotalSize);
-            _accessor.Write(CheatControlConstants.Offset_ReqRingOffset, CheatControlConstants.ReqRingOffset);
-            _accessor.Write(CheatControlConstants.Offset_ReqRingSize, CheatControlConstants.ReqRingSize);
-            _accessor.Write(CheatControlConstants.Offset_RespRingOffset, CheatControlConstants.RespRingOffset);
-            _accessor.Write(CheatControlConstants.Offset_RespRingSize, CheatControlConstants.RespRingSize);
-            _accessor.Write(CheatControlConstants.Offset_EventRingOffset, CheatControlConstants.EventRingOffset);
-            _accessor.Write(CheatControlConstants.Offset_EventRingSize, CheatControlConstants.EventRingSize);
+            WriteUInt32At(CheatControlConstants.Offset_TotalSize, (uint)CheatControlConstants.TotalSize);
+            WriteUInt32At(CheatControlConstants.Offset_ReqRingOffset, CheatControlConstants.ReqRingOffset);
+            WriteUInt32At(CheatControlConstants.Offset_ReqRingSize, CheatControlConstants.ReqRingSize);
+            WriteUInt32At(CheatControlConstants.Offset_RespRingOffset, CheatControlConstants.RespRingOffset);
+            WriteUInt32At(CheatControlConstants.Offset_RespRingSize, CheatControlConstants.RespRingSize);
+            WriteUInt32At(CheatControlConstants.Offset_EventRingOffset, CheatControlConstants.EventRingOffset);
+            WriteUInt32At(CheatControlConstants.Offset_EventRingSize, CheatControlConstants.EventRingSize);
 
-            // 2) batch* / emergency 全部清零（CreateOrOpen 已把页清零，这里显式写一次保证语义）
-            _accessor.Write(CheatControlConstants.Offset_BatchInProgress, 0u);
-            _accessor.Write(CheatControlConstants.Offset_BatchPercent, 0u);
-            _accessor.Write(CheatControlConstants.Offset_BatchCancelRequested, 0u);
-            _accessor.Write(CheatControlConstants.Offset_EmergencyDisable, 0u);
+            // 2) batch* / emergency 全部清零
+            WriteUInt32At(CheatControlConstants.Offset_BatchInProgress, 0u);
+            WriteUInt32At(CheatControlConstants.Offset_BatchPercent, 0u);
+            WriteUInt32At(CheatControlConstants.Offset_BatchCancelRequested, 0u);
+            WriteUInt32At(CheatControlConstants.Offset_EmergencyDisable, 0u);
 
             // 3) 三个 ring 的 RingHeader：writeSeq=0 / readSeq=0 / capacity=ring 大小
-            WriteRingHeader(CheatControlConstants.ReqRingOffset, CheatControlConstants.ReqRingSize);
-            WriteRingHeader(CheatControlConstants.RespRingOffset, CheatControlConstants.RespRingSize);
-            WriteRingHeader(CheatControlConstants.EventRingOffset, CheatControlConstants.EventRingSize);
+            RingBufferLayout.WriteHeader(_basePtr, CheatControlConstants.ReqRingOffset, CheatControlConstants.ReqRingSize);
+            RingBufferLayout.WriteHeader(_basePtr, CheatControlConstants.RespRingOffset, CheatControlConstants.RespRingSize);
+            RingBufferLayout.WriteHeader(_basePtr, CheatControlConstants.EventRingOffset, CheatControlConstants.EventRingSize);
 
-            // 4) version 优先于 magic，确保读端在确认 magic 时能读到正确 version
-            _accessor.Write(CheatControlConstants.Offset_Version, CheatControlConstants.Version);
+            // 4) version 优先于 magic
+            WriteUInt32At(CheatControlConstants.Offset_Version, CheatControlConstants.Version);
 
             // 5) 在所有上面字段对其他进程可见之后再写 magic
             Thread.MemoryBarrier();
-            _accessor.Write(CheatControlConstants.Offset_Magic, CheatControlConstants.Magic);
+            WriteUInt32At(CheatControlConstants.Offset_Magic, CheatControlConstants.Magic);
         }
 
-        private void WriteRingHeader(long ringOffset, uint capacity)
-        {
-            _accessor.Write(ringOffset + CheatControlConstants.RingOffset_WriteSeq, 0UL);
-            _accessor.Write(ringOffset + CheatControlConstants.RingOffset_ReadSeq, 0UL);
-            _accessor.Write(ringOffset + CheatControlConstants.RingOffset_Capacity, capacity);
-            _accessor.Write(ringOffset + CheatControlConstants.RingOffset_Reserved, 0u);
-        }
+        // ---- 指针级读写工具 -------------------------------------------------
+
+        private uint ReadUInt32At(long offset) => *(uint*)(_basePtr + offset);
+
+        private void WriteUInt32At(long offset, uint value) => *(uint*)(_basePtr + offset) = value;
 
         // ---- Header 字段的便捷读写（供 CheatEventStream / 测试使用） -----------
 
         /// <summary>读取 magic 字段，便于诊断。</summary>
-        public uint ReadMagic() => _accessor.ReadUInt32(CheatControlConstants.Offset_Magic);
+        public uint ReadMagic() => ReadUInt32At(CheatControlConstants.Offset_Magic);
 
         /// <summary>读取协议版本号。</summary>
-        public uint ReadVersion() => _accessor.ReadUInt32(CheatControlConstants.Offset_Version);
+        public uint ReadVersion() => ReadUInt32At(CheatControlConstants.Offset_Version);
 
         /// <summary>读取共享段声明的总大小。</summary>
-        public uint ReadTotalSize() => _accessor.ReadUInt32(CheatControlConstants.Offset_TotalSize);
+        public uint ReadTotalSize() => ReadUInt32At(CheatControlConstants.Offset_TotalSize);
 
         /// <summary>读取请求 ring 的 (offset, size) 元组。</summary>
         public (uint offset, uint size) ReadReqRingLayout() => (
-            _accessor.ReadUInt32(CheatControlConstants.Offset_ReqRingOffset),
-            _accessor.ReadUInt32(CheatControlConstants.Offset_ReqRingSize));
+            ReadUInt32At(CheatControlConstants.Offset_ReqRingOffset),
+            ReadUInt32At(CheatControlConstants.Offset_ReqRingSize));
 
         /// <summary>读取响应 ring 的 (offset, size) 元组。</summary>
         public (uint offset, uint size) ReadRespRingLayout() => (
-            _accessor.ReadUInt32(CheatControlConstants.Offset_RespRingOffset),
-            _accessor.ReadUInt32(CheatControlConstants.Offset_RespRingSize));
+            ReadUInt32At(CheatControlConstants.Offset_RespRingOffset),
+            ReadUInt32At(CheatControlConstants.Offset_RespRingSize));
 
         /// <summary>读取事件 ring 的 (offset, size) 元组。</summary>
         public (uint offset, uint size) ReadEventRingLayout() => (
-            _accessor.ReadUInt32(CheatControlConstants.Offset_EventRingOffset),
-            _accessor.ReadUInt32(CheatControlConstants.Offset_EventRingSize));
+            ReadUInt32At(CheatControlConstants.Offset_EventRingOffset),
+            ReadUInt32At(CheatControlConstants.Offset_EventRingSize));
 
         // ---- 业务状态标志位（design.md §9.2 / R24.6 / R24.7） --------------
-        //
-        // 这四个字段是 UI 与 BatchOperationRunner / EmergencyDisable 的"广播板"：
-        //   - BatchInProgress / BatchPercent：runner 写、UI 读，让 Web UI 不依赖事件流
-        //     就能知道当前批量进度（事件流是软丢失的，不能作为唯一来源）。
-        //   - BatchCancelRequested：UI 写、runner 读，是用户点"取消"按钮的反向通道。
-        //   - EmergencyFlag：EmergencyDisable 写、UI 读，触发"所有开关归零"。
-        //
-        // 写端使用 `Thread.MemoryBarrier()` 配合 `MemoryMappedViewAccessor.Write` 实现
-        // volatile 语义：屏障保证此前所有 store 在共享段中对其他进程可见，再写标志位；
-        // 读端使用普通 `ReadUInt32` 并依赖 Accessor 的内部 acquire 语义（与现有
-        // `ReadMagic / ReadVersion` 等 helper 保持同一风格）。
-        //
-        // 用 uint 的 0/1 编码 bool 而不是直接读写 byte，是为了与 §9.2 中
-        // `volatile uint32_t emergencyDisable` 的 native 端布局一一对齐。
 
         /// <summary>
         /// 紧急关闭标志（R24.7）。
-        /// 写 true 由 <see cref="CheatEventStream.SetEmergencyFlag(bool)"/> 调用，
+        /// 写 true 由 <c>CheatEventStream.SetEmergencyFlag(bool)</c> 调用，
         /// UI 据此把所有功能开关 UI 置零；读出 false 表示功能恢复正常。
         /// </summary>
         public bool EmergencyFlag
         {
-            get => _accessor.ReadUInt32(CheatControlConstants.Offset_EmergencyDisable) != 0u;
+            get => ReadUInt32At(CheatControlConstants.Offset_EmergencyDisable) != 0u;
             set
             {
                 Thread.MemoryBarrier();
-                _accessor.Write(CheatControlConstants.Offset_EmergencyDisable, value ? 1u : 0u);
+                WriteUInt32At(CheatControlConstants.Offset_EmergencyDisable, value ? 1u : 0u);
             }
         }
 
         /// <summary>
-        /// 批量操作进度百分比（0..100，R24.6）。setter 越界值钳制到合法区间，
-        /// 避免 UI 在意外大数（例如 200 / -1）下出现进度条溢出或负值闪烁。
+        /// 批量操作进度百分比（0..100，R24.6）。setter 越界值钳制到合法区间。
         /// </summary>
         public int BatchPercent
         {
-            get => (int)_accessor.ReadUInt32(CheatControlConstants.Offset_BatchPercent);
+            get => (int)ReadUInt32At(CheatControlConstants.Offset_BatchPercent);
             set
             {
                 uint clamped = value <= 0 ? 0u : value >= 100 ? 100u : (uint)value;
                 Thread.MemoryBarrier();
-                _accessor.Write(CheatControlConstants.Offset_BatchPercent, clamped);
+                WriteUInt32At(CheatControlConstants.Offset_BatchPercent, clamped);
             }
         }
 
@@ -241,27 +231,37 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         /// </summary>
         public bool BatchInProgress
         {
-            get => _accessor.ReadUInt32(CheatControlConstants.Offset_BatchInProgress) != 0u;
+            get => ReadUInt32At(CheatControlConstants.Offset_BatchInProgress) != 0u;
             set
             {
                 Thread.MemoryBarrier();
-                _accessor.Write(CheatControlConstants.Offset_BatchInProgress, value ? 1u : 0u);
+                WriteUInt32At(CheatControlConstants.Offset_BatchInProgress, value ? 1u : 0u);
             }
         }
 
         /// <summary>
-        /// UI 请求取消当前批量操作（R24.6）。UI 写 true → runner 在下一次 Tick 感知后
-        /// 反向清零并发送 "已取消" 进度事件。
+        /// UI 请求取消当前批量操作（R24.6）。
         /// </summary>
         public bool BatchCancelRequested
         {
-            get => _accessor.ReadUInt32(CheatControlConstants.Offset_BatchCancelRequested) != 0u;
+            get => ReadUInt32At(CheatControlConstants.Offset_BatchCancelRequested) != 0u;
             set
             {
                 Thread.MemoryBarrier();
-                _accessor.Write(CheatControlConstants.Offset_BatchCancelRequested, value ? 1u : 0u);
+                WriteUInt32At(CheatControlConstants.Offset_BatchCancelRequested, value ? 1u : 0u);
             }
         }
+
+        // ---- 仅测试用的指针级偏移读写（与 Accessor.ReadUInt32 / ReadUInt64 / WriteX 一一对应）
+
+        /// <summary>测试辅助：按字节偏移读 uint32。</summary>
+        internal uint TestReadUInt32(long offset) => ReadUInt32At(offset);
+
+        /// <summary>测试辅助：按字节偏移读 uint64。</summary>
+        internal ulong TestReadUInt64(long offset) => *(ulong*)(_basePtr + offset);
+
+        /// <summary>测试辅助：按字节偏移写 uint32。</summary>
+        internal void TestWriteUInt32(long offset, uint value) => WriteUInt32At(offset, value);
 
         // ---- 释放 -----------------------------------------------------------
 
@@ -270,9 +270,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-            try { _accessor?.Flush(); } catch { /* ignore */ }
-            try { _accessor?.Dispose(); } catch { /* ignore */ }
-            try { _mmf?.Dispose(); } catch { /* ignore */ }
+            try { _shared?.Dispose(); } catch { /* ignore */ }
         }
     }
 }

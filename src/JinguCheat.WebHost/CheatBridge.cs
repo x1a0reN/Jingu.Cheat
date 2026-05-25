@@ -196,6 +196,11 @@ namespace JinguCheat.WebHost
         /// </summary>
         public string GetSharedFlags()
         {
+            // 主动驱动一次延迟 OpenExisting 重试。GetSharedFlags 是 JS 端 1Hz 轮询,
+            // 让"WebHost 早于 CheatManager 起来 / 共享段后建好"这种正常时序能透明恢复。
+            // 内部带 1s 节流,真正打开成功后此调用变成 O(1) 早返回。
+            _client.TryEnsureOpen();
+
             // 不上锁也安全（只读 4 字节字段在 x64 上原子），但与 _client 内部的 _sync 嵌套统一一下。
             var dict = new Dictionary<string, object>(5)
             {

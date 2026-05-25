@@ -29,10 +29,17 @@ namespace JinguCheat.Overlay.Cheat.Ipc
     //
     // 内存可见性：
     //   * 平台为 x64 / Pack=1，8 字节 ulong 读写在同一 cache line 内是原子的。
-    //   * 写端：先 WriteArray(payload) → Thread.MemoryBarrier → Write(writeSeq)
+    //   * 写端：先 memcpy(payload) → Thread.MemoryBarrier → write(writeSeq)
     //     —— 保证读端看到 writeSeq 推进时 payload 字节已就位。
-    //   * 读端：先 ReadUInt64(writeSeq) → Thread.MemoryBarrier → ReadArray(payload)
+    //   * 读端：先 read(writeSeq) → Thread.MemoryBarrier → memcpy(payload)
     //     —— 防止 CPU 把 payload 读提前到 seq 检查之前。
+    //
+    // Unity China strip 兼容：
+    //   `MemoryMappedViewAccessor.SafeMemoryMappedFileHandle` 等被 strip 后,
+    //   原方案的 `accessor.ReadUInt32` / `accessor.WriteArray` 实际能用,
+    //   但持有该字段的类型加载会失败。本类把内部存储改成 unsafe `byte*`,
+    //   构造时通过 `AcquirePointer` 拿到原始指针；提供 byte* 直接构造的
+    //   重载,供 CheatSharedSegment 走 Win32SharedMemory 路径绕过 strip。
     // -------------------------------------------------------------------------
 
     /// <summary>
@@ -42,7 +49,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
     public static class RingBufferLayout
     {
         /// <summary>
-        /// 在 <paramref name="ringOffset"/> 位置写入零起点的 <see cref="RingHeader"/>
+        /// 在 <paramref name="ringOffset"/> 位置写入零起点的 RingHeader
         /// （writeSeq=readSeq=0，capacity=指定值，reserved=0）。
         /// </summary>
         public static void WriteHeader(MemoryMappedViewAccessor accessor, long ringOffset, uint capacity)
@@ -55,16 +62,38 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             accessor.Write(ringOffset + CheatControlConstants.RingOffset_Capacity, capacity);
             accessor.Write(ringOffset + CheatControlConstants.RingOffset_Reserved, 0u);
         }
+
+        /// <summary>
+        /// 指针版本：直接对 <paramref name="basePtr"/> + <paramref name="ringOffset"/>
+        /// 处的内存写入零起点 RingHeader。供 Win32SharedMemory 路径使用，
+        /// 与 <see cref="WriteHeader(MemoryMappedViewAccessor,long,uint)"/> 等价。
+        /// </summary>
+        public static unsafe void WriteHeader(byte* basePtr, long ringOffset, uint capacity)
+        {
+            if (basePtr == null) throw new ArgumentNullException(nameof(basePtr));
+            if (capacity == 0) throw new ArgumentOutOfRangeException(nameof(capacity), "capacity 必须大于 0。");
+
+            byte* p = basePtr + ringOffset;
+            *(ulong*)(p + CheatControlConstants.RingOffset_WriteSeq) = 0UL;
+            *(ulong*)(p + CheatControlConstants.RingOffset_ReadSeq) = 0UL;
+            *(uint*)(p + CheatControlConstants.RingOffset_Capacity) = capacity;
+            *(uint*)(p + CheatControlConstants.RingOffset_Reserved) = 0u;
+        }
     }
 
     /// <summary>
-    /// RingBufferReader / RingBufferWriter 共用的读写底座：缓存偏移与 capacity，
-    /// 提供跨边界 payload 复制与 seq 字段读写。
+    /// RingBufferReader / RingBufferWriter 共用的读写底座。
+    /// 内部通过 unsafe <c>byte*</c> 直接对内存读写，避免 Unity China strip
+    /// 的 <c>MemoryMappedViewAccessor</c> 类型加载失败。
     /// </summary>
-    public abstract class RingBufferBase
+    public abstract unsafe class RingBufferBase
     {
-        /// <summary>视图访问器（多个 reader/writer 可以共享同一个 accessor）。</summary>
-        protected readonly MemoryMappedViewAccessor Accessor;
+        /// <summary>
+        /// 共享段映射的起始指针（视图 0 偏移处），加上 <see cref="HeaderOffset"/>
+        /// 即 RingHeader 的位置。生命周期由调用方（<see cref="CheatSharedSegment"/>
+        /// 或测试）保证：本类不持有内存所有权，不释放。
+        /// </summary>
+        protected readonly byte* BasePtr;
 
         /// <summary>RingHeader 在视图中的起始字节偏移。</summary>
         protected readonly long HeaderOffset;
@@ -75,25 +104,53 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         /// <summary>payload 字节数。</summary>
         protected readonly uint Capacity;
 
+        /// <summary>
+        /// 通过 <see cref="MemoryMappedViewAccessor"/> 间接构造（仅供单测使用）：
+        /// 取出 SafeMemoryMappedViewHandle 的指针后等价于指针构造。
+        /// 单测进程是完整 .NET Framework，没有 strip 问题。
+        /// </summary>
         /// <param name="accessor">已映射的视图访问器（必须覆盖 [ringOffset, ringOffset+24+capacity)）。</param>
         /// <param name="ringOffset">RingHeader 起始偏移。</param>
         /// <param name="capacity">payload 字节数，必须 &gt; 0。</param>
         protected RingBufferBase(MemoryMappedViewAccessor accessor, long ringOffset, uint capacity)
+            : this(GetAccessorPointer(accessor), ringOffset, capacity)
         {
-            if (accessor == null) throw new ArgumentNullException(nameof(accessor));
+        }
+
+        /// <summary>
+        /// 直接通过原始指针构造。共享段所有者保证 <paramref name="basePtr"/> 在本类
+        /// 生命周期内有效。
+        /// </summary>
+        /// <param name="basePtr">视图基地址（offset 0）。</param>
+        /// <param name="ringOffset">RingHeader 起始偏移。</param>
+        /// <param name="capacity">payload 字节数，必须 &gt; 0。</param>
+        protected RingBufferBase(byte* basePtr, long ringOffset, uint capacity)
+        {
+            if (basePtr == null) throw new ArgumentNullException(nameof(basePtr));
             if (ringOffset < 0) throw new ArgumentOutOfRangeException(nameof(ringOffset));
             if (capacity == 0) throw new ArgumentOutOfRangeException(nameof(capacity), "capacity 必须大于 0。");
 
-            Accessor = accessor;
+            BasePtr = basePtr;
             HeaderOffset = ringOffset;
             PayloadOffset = ringOffset + CheatControlConstants.RingHeaderSize;
             Capacity = capacity;
         }
 
+        private static unsafe byte* GetAccessorPointer(MemoryMappedViewAccessor accessor)
+        {
+            if (accessor == null) throw new ArgumentNullException(nameof(accessor));
+            byte* ptr = null;
+            // SafeMemoryMappedViewHandle.AcquirePointer 返回受 SafeHandle 引用计数保护的指针。
+            // 这里不调对应的 ReleasePointer —— RingBuffer 是长期对象，与 accessor 同生命周期，
+            // 应用层在 Dispose 时一起释放，本字段在那时也跟着失效，与生产路径行为一致。
+            accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref ptr);
+            return ptr;
+        }
+
         /// <summary>读取 writeSeq（带 acquire 语义的读屏障）。</summary>
         protected ulong ReadWriteSeq()
         {
-            ulong v = Accessor.ReadUInt64(HeaderOffset + CheatControlConstants.RingOffset_WriteSeq);
+            ulong v = *(ulong*)(BasePtr + HeaderOffset + CheatControlConstants.RingOffset_WriteSeq);
             // 防止 CPU 把后续 payload 读重排到此之前。
             Thread.MemoryBarrier();
             return v;
@@ -102,7 +159,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         /// <summary>读取 readSeq（带 acquire 语义的读屏障）。</summary>
         protected ulong ReadReadSeq()
         {
-            ulong v = Accessor.ReadUInt64(HeaderOffset + CheatControlConstants.RingOffset_ReadSeq);
+            ulong v = *(ulong*)(BasePtr + HeaderOffset + CheatControlConstants.RingOffset_ReadSeq);
             Thread.MemoryBarrier();
             return v;
         }
@@ -116,14 +173,20 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             if (count <= 0) return;
             uint pos = (uint)(seq % Capacity);
             uint firstChunk = Capacity - pos;
+            byte* payload = BasePtr + PayloadOffset;
+
             if ((uint)count <= firstChunk)
             {
-                Accessor.WriteArray(PayloadOffset + pos, src, srcOffset, count);
+                fixed (byte* s = &src[srcOffset]) Buffer.MemoryCopy(s, payload + pos, count, count);
             }
             else
             {
-                Accessor.WriteArray(PayloadOffset + pos, src, srcOffset, (int)firstChunk);
-                Accessor.WriteArray(PayloadOffset, src, srcOffset + (int)firstChunk, count - (int)firstChunk);
+                fixed (byte* s = &src[srcOffset])
+                {
+                    Buffer.MemoryCopy(s, payload + pos, firstChunk, firstChunk);
+                    int second = count - (int)firstChunk;
+                    Buffer.MemoryCopy(s + firstChunk, payload, second, second);
+                }
             }
         }
 
@@ -136,15 +199,33 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             if (count <= 0) return;
             uint pos = (uint)(seq % Capacity);
             uint firstChunk = Capacity - pos;
+            byte* payload = BasePtr + PayloadOffset;
+
             if ((uint)count <= firstChunk)
             {
-                Accessor.ReadArray(PayloadOffset + pos, dst, dstOffset, count);
+                fixed (byte* d = &dst[dstOffset]) Buffer.MemoryCopy(payload + pos, d, count, count);
             }
             else
             {
-                Accessor.ReadArray(PayloadOffset + pos, dst, dstOffset, (int)firstChunk);
-                Accessor.ReadArray(PayloadOffset, dst, dstOffset + (int)firstChunk, count - (int)firstChunk);
+                fixed (byte* d = &dst[dstOffset])
+                {
+                    Buffer.MemoryCopy(payload + pos, d, firstChunk, firstChunk);
+                    int second = count - (int)firstChunk;
+                    Buffer.MemoryCopy(payload, d + firstChunk, second, second);
+                }
             }
+        }
+
+        /// <summary>把 newWriteSeq 写回 RingHeader.writeSeq。</summary>
+        protected void WriteWriteSeq(ulong newWriteSeq)
+        {
+            *(ulong*)(BasePtr + HeaderOffset + CheatControlConstants.RingOffset_WriteSeq) = newWriteSeq;
+        }
+
+        /// <summary>把 newReadSeq 写回 RingHeader.readSeq。</summary>
+        protected void WriteReadSeq(ulong newReadSeq)
+        {
+            *(ulong*)(BasePtr + HeaderOffset + CheatControlConstants.RingOffset_ReadSeq) = newReadSeq;
         }
     }
 
@@ -152,13 +233,21 @@ namespace JinguCheat.Overlay.Cheat.Ipc
     /// 单生产者写端。容量不足时 <see cref="Enqueue"/> 返回 false，让上层下一帧重试，
     /// 永不覆盖未读数据。
     /// </summary>
-    public sealed class RingBufferWriter : RingBufferBase
+    public sealed unsafe class RingBufferWriter : RingBufferBase
     {
-        /// <param name="accessor">已映射的视图访问器。</param>
+        /// <param name="accessor">已映射的视图访问器（仅单测路径推荐）。</param>
         /// <param name="ringOffset">RingHeader 起始偏移。</param>
         /// <param name="capacity">payload 字节数（应与共享段头部 ReqRingSize / RespRingSize / EventRingSize 一致）。</param>
         public RingBufferWriter(MemoryMappedViewAccessor accessor, long ringOffset, uint capacity)
             : base(accessor, ringOffset, capacity)
+        {
+        }
+
+        /// <param name="basePtr">已映射视图的起始指针。</param>
+        /// <param name="ringOffset">RingHeader 起始偏移。</param>
+        /// <param name="capacity">payload 字节数。</param>
+        public RingBufferWriter(byte* basePtr, long ringOffset, uint capacity)
+            : base(basePtr, ringOffset, capacity)
         {
         }
 
@@ -190,8 +279,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             ulong writeSeq = ReadWriteSeq();
             ulong readSeq = ReadReadSeq();
 
-            // 2) 计算可用空间。writeSeq < readSeq 是异常状态（段被外部破坏 / 协议错乱），
-            //    保守返回 false 而不是继续写。
+            // 2) 计算可用空间。
             if (writeSeq < readSeq) return false;
             ulong used = writeSeq - readSeq;
             if (used > Capacity) return false;
@@ -204,9 +292,8 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             // 4) 全屏障：保证读端看到 writeSeq 推进时，payload 字节已落盘。
             Thread.MemoryBarrier();
 
-            // 5) 推进 writeSeq。x64 上对 8 字节内的写就是原子的，再加上面的屏障即可。
-            ulong newWriteSeq = writeSeq + (ulong)frame.Length;
-            Accessor.Write(HeaderOffset + CheatControlConstants.RingOffset_WriteSeq, newWriteSeq);
+            // 5) 推进 writeSeq。
+            WriteWriteSeq(writeSeq + (ulong)frame.Length);
             return true;
         }
     }
@@ -214,13 +301,21 @@ namespace JinguCheat.Overlay.Cheat.Ipc
     /// <summary>
     /// 单消费者读端。
     /// </summary>
-    public sealed class RingBufferReader : RingBufferBase
+    public sealed unsafe class RingBufferReader : RingBufferBase
     {
-        /// <param name="accessor">已映射的视图访问器。</param>
+        /// <param name="accessor">已映射的视图访问器（仅单测路径推荐）。</param>
         /// <param name="ringOffset">RingHeader 起始偏移。</param>
         /// <param name="capacity">payload 字节数。</param>
         public RingBufferReader(MemoryMappedViewAccessor accessor, long ringOffset, uint capacity)
             : base(accessor, ringOffset, capacity)
+        {
+        }
+
+        /// <param name="basePtr">已映射视图的起始指针。</param>
+        /// <param name="ringOffset">RingHeader 起始偏移。</param>
+        /// <param name="capacity">payload 字节数。</param>
+        public RingBufferReader(byte* basePtr, long ringOffset, uint capacity)
+            : base(basePtr, ringOffset, capacity)
         {
         }
 
@@ -233,13 +328,12 @@ namespace JinguCheat.Overlay.Cheat.Ipc
         {
             frame = null;
 
-            // 1) 读取双端 seq。先读自己的 readSeq，再读 writeSeq；
-            //    writeSeq 的 acquire 屏障保证后续 payload 读不会重排到 seq 检查之前。
+            // 1) 读取双端 seq。
             ulong readSeq = ReadReadSeq();
             ulong writeSeq = ReadWriteSeq();
 
-            if (writeSeq == readSeq) return false;     // ring 为空
-            if (writeSeq < readSeq) return false;      // 异常状态，保守拒绝
+            if (writeSeq == readSeq) return false;
+            if (writeSeq < readSeq) return false;
 
             ulong available = writeSeq - readSeq;
 
@@ -251,9 +345,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
             ReadFromPayload(readSeq, lenBuf, 0, 4);
             uint length = BitConverter.ToUInt32(lenBuf, 0);
 
-            // 4) 校验 length：必须 ∈ [FrameHeaderSize, capacity] 且 ≤ available。
-            //    任一条件不满足都视为 ring 数据损坏，保守跳过本次（不推进 readSeq，
-            //    交由上层 / 外部诊断处理）。
+            // 4) 校验 length。
             if (length < CheatControlConstants.FrameHeaderSize) return false;
             if (length > Capacity) return false;
             if ((ulong)length > available) return false;
@@ -264,7 +356,7 @@ namespace JinguCheat.Overlay.Cheat.Ipc
 
             // 6) 屏障 + 推进 readSeq。
             Thread.MemoryBarrier();
-            Accessor.Write(HeaderOffset + CheatControlConstants.RingOffset_ReadSeq, readSeq + length);
+            WriteReadSeq(readSeq + length);
 
             frame = buf;
             return true;

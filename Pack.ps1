@@ -151,7 +151,7 @@ if (Test-Path $cefCache) { Remove-Item $cefCache -Recurse -Force -EA 0 }
 
 $fileCount = (Get-ChildItem $staging -Recurse -File | Measure-Object).Count
 $totalSize = (Get-ChildItem $staging -Recurse -File | Measure-Object -Sum Length).Sum
-Log ("打包内容：{0} 个文件，{1:N1} MB" -f $fileCount, ($totalSize/1MB))
+Log ("Package contents: {0} files, {1:N1} MB" -f $fileCount, ($totalSize/1MB))
 
 # ──────────────────────────────────────────────
 # 4. 压缩
@@ -163,7 +163,7 @@ Log "压缩 -> $zipPath"
 Compress-Archive -Path "$staging\*" -DestinationPath $zipPath -CompressionLevel Optimal
 
 $zipSize = (Get-Item $zipPath).Length
-Log ("ZIP 体积：{0:N1} MB" -f ($zipSize/1MB))
+Log ("ZIP size: {0:N1} MB" -f ($zipSize/1MB))
 
 Remove-Item $staging -Recurse -Force
 
